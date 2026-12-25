@@ -307,7 +307,10 @@
   function updateTasks(dt) {
     for (const task of TASKS) {
       if (task.status !== 'in_progress') continue;
+      // Require correct worker allocation AND all required materials allocated
       if (task.assignedWorkerIds.length < task.requiredWorkers) continue;
+      if (!hasAllAllocatedMaterials(task)) continue;
+
       task.elapsed = Math.min(task.duration, task.elapsed + dt);
       task.progress = Math.round((task.elapsed / task.duration) * 100);
       if (task.elapsed >= task.duration) {
@@ -815,12 +818,35 @@
     const fw = 276;
     const fy = GROUND_Y - 10;
 
-    outlinedRect(fx - 10, fy, fw + 20, 20, '#adb5bd', '#2b303a', 2, 3);
+    const foundationDone = TASKS.find((t) => t.id === 'foundation')?.status === 'completed';
+    const brickDone = TASKS.find((t) => t.id === 'brick_wall')?.status === 'completed';
+    const steelDone = TASKS.find((t) => t.id === 'steel_frame')?.status === 'completed';
+    const roofDone = TASKS.find((t) => t.id === 'roof')?.status === 'completed';
+
+    outlinedRect(fx - 10, fy, fw + 20, 20, foundationDone ? '#ced4da' : '#adb5bd', foundationDone ? '#2b8a3e' : '#2b303a', 2, 3);
     outlinedRect(fx + 10, fy - 108, 104, 108, '#e9ecef', '#2b303a', 2);
-    outlinedRect(fx + 114, fy - 80, 90, 80, '#e07a5f', '#2b303a', 2);
+    outlinedRect(fx + 114, fy - 80, 90, brickDone ? 108 : 80, brickDone ? '#d95d39' : '#e07a5f', brickDone ? '#2b8a3e' : '#2b303a', 2);
     outlinedRect(fx + 28, fy - 80, 28, 32, '#74c0fc', '#2b303a', 1.8, 2);
     outlinedRect(fx + 70, fy - 80, 28, 32, '#74c0fc', '#2b303a', 1.8, 2);
     outlinedRect(fx + 144, fy - 56, 28, 28, '#74c0fc', '#2b303a', 1.8, 2);
+
+    if (steelDone) {
+      outlinedRect(fx + 8, fy - 116, 202, 10, '#74c0fc', '#1864ab', 2, 2);
+      outlinedRect(fx + 204, fy - 116, 10, 116, '#74c0fc', '#1864ab', 2, 2);
+    }
+
+    if (roofDone) {
+      ctx.fillStyle = '#2f9e44';
+      ctx.strokeStyle = '#1b4332';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(fx - 4, fy - 108);
+      ctx.lineTo(fx + 109, fy - 156);
+      ctx.lineTo(fx + 222, fy - 108);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.strokeStyle = '#5c4033';
     ctx.lineWidth = 2;
@@ -1228,7 +1254,17 @@
     TASKS.forEach((task, i) => {
       const ry = panelY + TASK_PANEL.headerH + i * rowH;
       const isSelected = selectedTaskId === task.id;
-      if (isSelected) {
+      const isCompleted = task.status === 'completed';
+      const isPaused = task.status === 'in_progress' && task.assignedWorkerIds.length < task.requiredWorkers;
+
+      if (isCompleted) {
+        ctx.fillStyle = 'rgba(81, 207, 102, 0.16)';
+        roundRect(panelX + 4, ry + 1, panelW - 8, rowH - 2, 5);
+        ctx.fill();
+        ctx.strokeStyle = isSelected ? '#ffd43b' : '#2b8a3e';
+        ctx.lineWidth = isSelected ? 1.6 : 1.1;
+        ctx.stroke();
+      } else if (isSelected) {
         ctx.fillStyle = 'rgba(255, 212, 59, 0.16)';
         roundRect(panelX + 4, ry + 1, panelW - 8, rowH - 2, 5);
         ctx.fill();
@@ -1236,20 +1272,21 @@
         ctx.lineWidth = 1.2;
         ctx.stroke();
       }
-      const statusColor =
-        task.status === 'completed'
-          ? '#51cf66'
-          : task.status === 'in_progress'
-          ? '#ffa94d'
-          : '#adb5bd';
+      const statusColor = isCompleted
+        ? '#51cf66'
+        : isPaused
+        ? '#ffd43b'
+        : task.status === 'in_progress'
+        ? '#ffa94d'
+        : '#adb5bd';
       const reqMat = Object.entries(task.requiredMaterials)
         .map(([k, v]) => `${v}${MATERIAL_DEFS[k].icon}`)
         .join(' ');
 
-      ctx.fillStyle = '#f8f9fa';
+      ctx.fillStyle = isCompleted ? '#b2f2bb' : '#f8f9fa';
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(task.name, panelX + 10, ry + 8);
+      ctx.fillText(isCompleted ? `✓ ${task.name}` : task.name, panelX + 10, ry + 8);
 
       ctx.fillStyle = statusColor;
       ctx.font = 'bold 8.5px system-ui, sans-serif';
@@ -1264,7 +1301,7 @@
       const barX = panelX + 10;
       const barY = ry + 18;
       const barW = panelW - 62;
-      outlinedRect(barX, barY, barW, 10, '#181d23', '#495057', 1, 3);
+      outlinedRect(barX, barY, barW, 10, '#181d23', isCompleted ? '#2b8a3e' : '#495057', 1, 3);
       if (task.progress > 0) {
         ctx.fillStyle = statusColor;
         roundRect(barX + 1, barY + 1, Math.max(4, ((barW - 2) * task.progress) / 100), 8, 2);
@@ -1274,7 +1311,7 @@
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(
-        task.status === 'completed' ? 'DONE' : `${task.progress}%`,
+        isCompleted ? 'DONE' : isPaused ? 'PAUSED' : `${task.progress}%`,
         panelX + panelW - 10,
         barY + 5
       );
