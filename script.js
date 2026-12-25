@@ -2388,13 +2388,60 @@
         },
       ];
     } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
-      accent = '#51cf66';
-      title = `LEVEL ${currentLevel} COMPLETED!`;
+      const vW = 540;
+      const vH = 310;
+      const vx = (LOGICAL_WIDTH - vW) / 2;
+      const vy = (LOGICAL_HEIGHT - vH) / 2;
       const perf = calculatePerformanceScore();
-      subtitle = `Grade ${perf.grade}  |  Score: ${perf.total}  (Obj +${perf.objectivesBonus}, Crew +${perf.workerBonus}, Mat +${perf.materialBonus}, No-Waste +${perf.noWasteBonus})`;
-      buttons = [];
+      const done = TASKS.filter((t) => t.status === 'completed').length;
+
+      outlinedRect(vx, vy, vW, vH, '#1e242b', '#51cf66', 3, 14);
+      ctx.fillStyle = '#51cf66';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`LEVEL ${currentLevel} COMPLETED!`, LOGICAL_WIDTH / 2, vy + 46);
+
+      // Stats pills inside victory card
+      outlinedRect(vx + 28, vy + 76, 150, 56, '#2b333d', '#ffe066', 1.8, 8);
+      ctx.fillStyle = '#adb5bd';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.fillText('FINAL SCORE', vx + 103, vy + 94);
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(`${perf.total}`, vx + 103, vy + 116);
+
+      outlinedRect(vx + 195, vy + 76, 150, 56, '#2b333d', '#8ce99a', 1.8, 8);
+      ctx.fillStyle = '#adb5bd';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.fillText('TASKS COMPLETED', vx + 270, vy + 94);
+      ctx.fillStyle = '#8ce99a';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(`${done} / ${TASKS.length}`, vx + 270, vy + 116);
+
+      outlinedRect(vx + 362, vy + 76, 150, 56, '#2b333d', '#74c0fc', 1.8, 8);
+      ctx.fillStyle = '#adb5bd';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.fillText('EFFICIENCY RATING', vx + 437, vy + 94);
+      ctx.fillStyle = '#74c0fc';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(`GRADE ${perf.grade}`, vx + 437, vy + 116);
+
+      ctx.fillStyle = '#dee2e6';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(perf.feedback, LOGICAL_WIDTH / 2, vy + 158);
+      ctx.fillStyle = '#adb5bd';
+      ctx.font = '10.5px system-ui, sans-serif';
+      ctx.fillText(
+        `Obj +${perf.objectivesBonus}  ·  Crew +${perf.workerBonus}  ·  Mat +${perf.materialBonus}  ·  No-Waste +${perf.noWasteBonus}` +
+          (perf.timeBonus > 0 ? `  ·  Time +${perf.timeBonus}` : ''),
+        LOGICAL_WIDTH / 2,
+        vy + 182
+      );
+
+      const vBtns = [];
       if (LEVEL_CONFIGS[currentLevel + 1]) {
-        buttons.push({
+        vBtns.push({
           label: `NEXT: LEVEL ${currentLevel + 1}`,
           color: '#1971c2',
           onClick: () => {
@@ -2403,9 +2450,9 @@
           },
         });
       }
-      buttons.push(
+      vBtns.push(
         {
-          label: 'PLAY AGAIN',
+          label: 'REPLAY LEVEL',
           color: '#2b8a3e',
           onClick: () => {
             resetLevel();
@@ -2418,14 +2465,52 @@
           onClick: () => setGameState(GAME_STATES.MAIN_MENU),
         }
       );
+
+      const bw = 148;
+      const bg = 14;
+      let bx = (LOGICAL_WIDTH - (vBtns.length * bw + (vBtns.length - 1) * bg)) / 2;
+      const by = vy + 228;
+      for (const b of vBtns) {
+        outlinedRect(bx, by, bw, 42, b.color, '#ffffff', 2, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12.5px system-ui, sans-serif';
+        ctx.fillText(b.label, bx + bw / 2, by + 21);
+        overlayButtons.push({ x: bx, y: by, w: bw, h: 42, onClick: b.onClick });
+        bx += bw + bg;
+      }
+      return;
     } else if (gameState === GAME_STATES.GAME_OVER) {
-      accent = '#ff6b6b';
-      title = 'GAME OVER';
-      const done = TASKS.filter((t) => t.status === 'completed').length;
-      subtitle = `Time ran out! Completed ${done}/${TASKS.length} tasks.`;
-      buttons = [
+      const fW = 500;
+      const fH = 300;
+      const fx = (LOGICAL_WIDTH - fW) / 2;
+      const fy = (LOGICAL_HEIGHT - fH) / 2;
+      const incomplete = TASKS.filter((t) => t.status !== 'completed');
+
+      outlinedRect(fx, fy, fW, fH, '#1e242b', '#ff6b6b', 3, 14);
+      ctx.fillStyle = '#ff6b6b';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('LEVEL FAILED', LOGICAL_WIDTH / 2, fy + 48);
+
+      ctx.fillStyle = '#ffc9c9';
+      ctx.font = 'bold 12.5px system-ui, sans-serif';
+      ctx.fillText('Reason: Time limit expired before all tasks were finished.', LOGICAL_WIDTH / 2, fy + 82);
+
+      // Incomplete tasks box
+      outlinedRect(fx + 40, fy + 104, fW - 80, 108, '#14181d', '#495057', 1.5, 8);
+      ctx.fillStyle = '#ffa94d';
+      ctx.font = 'bold 10.5px system-ui, sans-serif';
+      ctx.fillText(`INCOMPLETE TASKS (${incomplete.length}/${TASKS.length})`, LOGICAL_WIDTH / 2, fy + 122);
+      ctx.fillStyle = '#dee2e6';
+      ctx.font = '11px system-ui, sans-serif';
+      incomplete.slice(0, 4).forEach((t, i) => {
+        ctx.fillText(`✗  ${t.name} (${t.progress}%)`, LOGICAL_WIDTH / 2, fy + 144 + i * 18);
+      });
+
+      const fBtns = [
         {
-          label: 'RETRY',
+          label: 'RESTART LEVEL',
           color: '#e03131',
           onClick: () => {
             resetLevel();
@@ -2438,6 +2523,19 @@
           onClick: () => setGameState(GAME_STATES.MAIN_MENU),
         },
       ];
+      const bw = 160;
+      const bg = 16;
+      let bx = (LOGICAL_WIDTH - (fBtns.length * bw + bg)) / 2;
+      const by = fy + 232;
+      for (const b of fBtns) {
+        outlinedRect(bx, by, bw, 42, b.color, '#ffffff', 2, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.fillText(b.label, bx + bw / 2, by + 21);
+        overlayButtons.push({ x: bx, y: by, w: bw, h: 42, onClick: b.onClick });
+        bx += bw + bg;
+      }
+      return;
     }
 
     outlinedRect(cx, cy, cardW, cardH, '#1e242b', accent, 3, 14);
