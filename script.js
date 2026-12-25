@@ -1357,6 +1357,80 @@
     },
   ];
 
+  // Restricted danger areas (workers cannot pass through)
+  const RESTRICTED_ZONES = [
+    { id: 'crane_base', x: 652, y: 382, w: 50, h: 24, label: 'RESTRICTED' },
+  ];
+
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function getWorkerRect(w) {
+    return { x: w.x - 14, y: w.y - 36, w: 28, h: 40 };
+  }
+
+  function getBlockerRect(b) {
+    if (b.type === 'barrier') {
+      return { x: b.x, y: b.y, w: b.w, h: b.h };
+    }
+    return { x: b.x, y: b.y - b.h + 4, w: b.w, h: b.h };
+  }
+
+  function resolveWorkerObstacleCollisions() {
+    for (const w of WORKERS) {
+      w.colliding = false;
+      const wRect = getWorkerRect(w);
+
+      // 1. Workers vs active blockers (Level 2)
+      if (currentLevel === 2) {
+        for (const b of LEVEL2_BLOCKERS) {
+          if (b.type === 'barrier' && !b.active) continue;
+          const bRect = getBlockerRect(b);
+          if (rectsOverlap(wRect, bRect)) {
+            w.colliding = true;
+            // Push worker out horizontally along the shorter overlap axis
+            const wCenter = wRect.x + wRect.w / 2;
+            const bCenter = bRect.x + bRect.w / 2;
+            if (wCenter < bCenter) {
+              w.x = bRect.x - 15;
+            } else {
+              w.x = bRect.x + bRect.w + 15;
+            }
+          }
+        }
+      }
+
+      // 2. Workers vs restricted areas
+      for (const rz of RESTRICTED_ZONES) {
+        if (rectsOverlap(getWorkerRect(w), rz)) {
+          w.colliding = true;
+          const wCenter = w.x;
+          const rCenter = rz.x + rz.w / 2;
+          w.x = wCenter < rCenter ? rz.x - 15 : rz.x + rz.w + 15;
+        }
+      }
+    }
+
+    // 3. Moving objects vs work zones
+    if (currentLevel === 2) {
+      const workZones = [ZONES.materialStorage, ZONES.activeConstruction];
+      for (const b of LEVEL2_BLOCKERS) {
+        if (b.type === 'barrier') continue;
+        const bRect = getBlockerRect(b);
+        b.inWorkZone = workZones.some((z) => rectsOverlap(bRect, z));
+      }
+    }
+  }
+
+  window.COLLISION_SYSTEM = {
+    rectsOverlap,
+    getWorkerRect,
+    getBlockerRect,
+    restrictedZones: RESTRICTED_ZONES,
+    resolveWorkerObstacleCollisions,
+  };
+
   function updateBlockers(dt) {
     if (currentLevel !== 2) return;
     for (const b of LEVEL2_BLOCKERS) {
@@ -1457,6 +1531,7 @@
         }
       }
     }
+    resolveWorkerObstacleCollisions();
   }
 
   function drawWorker(w) {
@@ -1480,6 +1555,13 @@
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(0, 4, 18, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (w.colliding) {
+      // Collision warning ring
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 17, 6.5, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
