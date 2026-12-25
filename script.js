@@ -147,7 +147,11 @@
     return audioCtx;
   }
 
+  let soundEnabled = true;
+  let showInstructions = false;
+
   function playTone(freq, duration = 0.1, type = 'sine', vol = 0.08, delay = 0) {
+    if (!soundEnabled) return;
     const ac = getAudioCtx();
     if (!ac) return;
     const now = ac.currentTime + delay;
@@ -2143,19 +2147,134 @@
     let buttons = [];
 
     if (gameState === GAME_STATES.MAIN_MENU) {
-      accent = '#ffd43b';
-      title = 'CONSTRUCTION SITE';
-      subtitle = 'Assign workers, allocate materials, and finish all tasks before time runs out.';
-      buttons = [
+      const mW = 540;
+      const mH = showInstructions ? 380 : 320;
+      const mx = (LOGICAL_WIDTH - mW) / 2;
+      const my = (LOGICAL_HEIGHT - mH) / 2;
+
+      outlinedRect(mx, my, mW, mH, '#1e242b', '#ffd43b', 3, 14);
+      // Hazard stripe accent bar at top of card
+      ctx.save();
+      roundRect(mx + 4, my + 4, mW - 8, 12, 6);
+      ctx.clip();
+      ctx.fillStyle = '#ffd43b';
+      ctx.fillRect(mx, my, mW, 18);
+      ctx.fillStyle = '#2b303a';
+      for (let hx = mx - 16; hx < mx + mW + 16; hx += 24) {
+        ctx.beginPath();
+        ctx.moveTo(hx, my + 4);
+        ctx.lineTo(hx + 12, my + 4);
+        ctx.lineTo(hx + 4, my + 18);
+        ctx.lineTo(hx - 8, my + 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#ffd43b';
+      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CONSTRUCTION SITE', LOGICAL_WIDTH / 2, my + 56);
+
+      ctx.fillStyle = '#adb5bd';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillText('2D RESOURCE & CREW MANAGEMENT SIMULATION', LOGICAL_WIDTH / 2, my + 82);
+
+      // Level selector row
+      const lvlBtn = (label, lvl, x) => {
+        const active = currentLevel === lvl;
+        outlinedRect(x, my + 104, 150, 34, active ? '#1971c2' : '#2b333d', active ? '#74c0fc' : '#495057', 2, 7);
+        ctx.fillStyle = active ? '#ffffff' : '#ced4da';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.fillText(label, x + 75, my + 121);
+        overlayButtons.push({
+          x,
+          y: my + 104,
+          w: 150,
+          h: 34,
+          onClick: () => {
+            loadLevel(lvl);
+            SFX.assign();
+          },
+        });
+      };
+      lvlBtn('LEVEL 1 (EASY)', 1, LOGICAL_WIDTH / 2 - 158);
+      lvlBtn('LEVEL 2 (HARD)', 2, LOGICAL_WIDTH / 2 + 8);
+
+      // Start Game button
+      const sX = LOGICAL_WIDTH / 2 - 110;
+      const sY = my + 150;
+      outlinedRect(sX, sY, 220, 42, '#2b8a3e', '#8ce99a', 2.2, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillText('START GAME', LOGICAL_WIDTH / 2, sY + 21);
+      overlayButtons.push({
+        x: sX,
+        y: sY,
+        w: 220,
+        h: 42,
+        onClick: () => {
+          loadLevel(currentLevel);
+          setGameState(GAME_STATES.LEVEL_INTRO);
+        },
+      });
+
+      // Secondary row: Instructions | Sound Toggle | Restart
+      const secBtns = [
         {
-          label: 'START GAME',
-          color: '#2b8a3e',
+          label: showInstructions ? 'HIDE HELP' : 'INSTRUCTIONS',
+          color: '#364fc7',
+          onClick: () => {
+            showInstructions = !showInstructions;
+          },
+        },
+        {
+          label: soundEnabled ? 'SOUND: ON' : 'SOUND: OFF',
+          color: soundEnabled ? '#2b8a3e' : '#862e9c',
+          onClick: () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) SFX.allocate();
+          },
+        },
+        {
+          label: 'RESTART',
+          color: '#d97706',
           onClick: () => {
             resetLevel();
-            setGameState(GAME_STATES.LEVEL_INTRO);
+            SFX.assign();
           },
         },
       ];
+      const sw = 136;
+      const sg = 12;
+      let sx = LOGICAL_WIDTH / 2 - (3 * sw + 2 * sg) / 2;
+      const sy = my + 206;
+      for (const b of secBtns) {
+        outlinedRect(sx, sy, sw, 34, b.color, '#ffffff', 1.6, 7);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText(b.label, sx + sw / 2, sy + 17);
+        overlayButtons.push({ x: sx, y: sy, w: sw, h: 34, onClick: b.onClick });
+        sx += sw + sg;
+      }
+
+      if (showInstructions) {
+        outlinedRect(mx + 28, my + 254, mW - 56, 102, '#14181d', '#495057', 1.5, 8);
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText('HOW TO PLAY', LOGICAL_WIDTH / 2, my + 272);
+        ctx.fillStyle = '#dee2e6';
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.fillText('1. Click a worker in the blue Waiting Area, then click a task to assign.', LOGICAL_WIDTH / 2, my + 294);
+        ctx.fillText('2. Click a material chip at the top, then click a task to allocate.', LOGICAL_WIDTH / 2, my + 314);
+        ctx.fillText('3. Right-click a worker to unassign. Press P or ESC to pause.', LOGICAL_WIDTH / 2, my + 334);
+      } else {
+        ctx.fillStyle = '#868e96';
+        ctx.font = '10px system-ui, sans-serif';
+        ctx.fillText('Press Enter or click START GAME to begin your shift', LOGICAL_WIDTH / 2, my + 278);
+      }
+      return;
     } else if (gameState === GAME_STATES.LEVEL_INTRO) {
       const cfg = LEVEL_CONFIGS[currentLevel];
       accent = currentLevel === 1 ? '#74c0fc' : '#ffa94d';
