@@ -298,6 +298,19 @@
     return true;
   }
 
+  function checkLevel1Victory() {
+    const allTasksDone = TASKS.every((t) => t.status === 'completed');
+    const allMaterialsAllocated = TASKS.every((t) => hasAllAllocatedMaterials(t));
+    const objectivesMet = allTasksDone && allMaterialsAllocated;
+    return {
+      won: objectivesMet,
+      allTasksDone,
+      allMaterialsAllocated,
+      completedCount: TASKS.filter((t) => t.status === 'completed').length,
+      totalCount: TASKS.length,
+    };
+  }
+
   function updateTasks(dt) {
     if (gameState !== GAME_STATES.PLAYING) return;
 
@@ -331,7 +344,7 @@
       }
     }
 
-    if (TASKS.every((t) => t.status === 'completed')) {
+    if (checkLevel1Victory().won) {
       if (levelTimer !== null) {
         score += Math.ceil(levelTimer) * 5;
       }
@@ -1624,11 +1637,9 @@
       ];
     } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
       accent = '#51cf66';
-      title = 'LEVEL COMPLETED!';
-      subtitle =
-        levelTimer === null
-          ? `All ${TASKS.length} tasks finished! Final Score: ${score}`
-          : `All ${TASKS.length} tasks finished with ${Math.ceil(levelTimer)}s remaining!`;
+      title = 'LEVEL 1 COMPLETED!';
+      const victory = checkLevel1Victory();
+      subtitle = `Tasks: ${victory.completedCount}/${victory.totalCount} ✓  |  Materials Allocated: ✓  |  Score: ${score}`;
       buttons = [
         {
           label: 'PLAY AGAIN',
