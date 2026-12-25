@@ -173,6 +173,82 @@
     getTotalRemaining,
   };
 
+  // Construction tasks system
+  const TASKS = [
+    {
+      id: 'foundation',
+      name: 'Foundation Work',
+      requiredWorkers: 1,
+      requiredMaterials: { cement: 8, steel: 4 },
+      duration: 8,
+      elapsed: 0,
+      progress: 0,
+      status: 'pending', // 'pending' | 'in_progress' | 'completed'
+      assignedWorkerIds: [],
+    },
+    {
+      id: 'brick_wall',
+      name: 'Brick Wall Construction',
+      requiredWorkers: 1,
+      requiredMaterials: { bricks: 16, cement: 5 },
+      duration: 10,
+      elapsed: 0,
+      progress: 0,
+      status: 'pending',
+      assignedWorkerIds: [],
+    },
+    {
+      id: 'steel_frame',
+      name: 'Steel Framework Installation',
+      requiredWorkers: 2,
+      requiredMaterials: { steel: 8, wood: 6 },
+      duration: 12,
+      elapsed: 0,
+      progress: 0,
+      status: 'pending',
+      assignedWorkerIds: [],
+    },
+    {
+      id: 'roof',
+      name: 'Roof Completion',
+      requiredWorkers: 2,
+      requiredMaterials: { wood: 14, cement: 4, bricks: 6 },
+      duration: 10,
+      elapsed: 0,
+      progress: 0,
+      status: 'pending',
+      assignedWorkerIds: [],
+    },
+  ];
+
+  function startTask(taskId) {
+    const task = TASKS.find((t) => t.id === taskId);
+    if (!task || task.status !== 'pending') return false;
+    if (!startTaskWithMaterials(task.name, task.requiredMaterials)) {
+      return false;
+    }
+    task.status = 'in_progress';
+    return true;
+  }
+
+  function updateTasks(dt) {
+    for (const task of TASKS) {
+      if (task.status !== 'in_progress') continue;
+      task.elapsed = Math.min(task.duration, task.elapsed + dt);
+      task.progress = Math.round((task.elapsed / task.duration) * 100);
+      if (task.elapsed >= task.duration) {
+        task.progress = 100;
+        task.status = 'completed';
+        showStatus(`Completed: "${task.name}"!`, '#51cf66', 3);
+      }
+    }
+  }
+
+  window.CONSTRUCTION_TASKS = {
+    list: TASKS,
+    startTask,
+  };
+
   function resizeCanvas() {
     const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
     const vw = window.innerWidth;
@@ -646,6 +722,7 @@
     if (statusBanner.timer > 0) {
       statusBanner.timer = Math.max(0, statusBanner.timer - dt);
     }
+    updateTasks(dt);
     for (const w of WORKERS) {
       w.animTime += dt;
       if (w.state === 'walking' && w.speed > 0) {
@@ -813,12 +890,13 @@
     ctx.fillText('CONSTRUCTION SITE', 32, 30);
 
     const assignedCount = WORKERS.filter((w) => w.assigned).length;
+    const completedCount = TASKS.filter((t) => t.status === 'completed').length;
     const totalRemaining = getTotalRemaining();
     const stats = [
       { label: 'WORKERS', value: `${assignedCount} / ${WORKERS.length}`, color: '#74c0fc', x: 260 },
       { label: 'MATERIALS', value: `${totalRemaining}`, color: '#ffe066', x: 425 },
-      { label: 'ACTIVE', value: `${assignedCount}`, color: '#ffa94d', x: 590 },
-      { label: 'COMPLETED', value: '0', color: '#8ce99a', x: 755 },
+      { label: 'ACTIVE', value: `${TASKS.filter((t) => t.status === 'in_progress').length}`, color: '#ffa94d', x: 590 },
+      { label: 'COMPLETED', value: `${completedCount} / ${TASKS.length}`, color: '#8ce99a', x: 755 },
     ];
 
     for (const s of stats) {
@@ -857,6 +935,61 @@
       ctx.font = 'bold 9.5px system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(`R:${item.remaining} U:${item.used} A:${item.available}`, x + chipW - 9, chipY + 14);
+    });
+
+    // Compact Task Progress Panel (upper-left)
+    const panelX = 16;
+    const panelY = HUD_HEIGHT + 44;
+    const panelW = 248;
+    const rowH = 38;
+    const panelH = 22 + TASKS.length * rowH;
+    outlinedRect(panelX, panelY, panelW, panelH, 'rgba(30, 36, 43, 0.84)', '#495057', 1.6, 8);
+    ctx.fillStyle = '#ffd43b';
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CONSTRUCTION TASKS', panelX + 10, panelY + 12);
+
+    TASKS.forEach((task, i) => {
+      const ry = panelY + 22 + i * rowH;
+      const statusColor =
+        task.status === 'completed'
+          ? '#51cf66'
+          : task.status === 'in_progress'
+          ? '#ffa94d'
+          : '#adb5bd';
+      const reqMat = Object.entries(task.requiredMaterials)
+        .map(([k, v]) => `${v}${MATERIAL_DEFS[k].icon}`)
+        .join(' ');
+
+      ctx.fillStyle = '#f8f9fa';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(task.name, panelX + 10, ry + 8);
+
+      ctx.fillStyle = statusColor;
+      ctx.font = 'bold 8.5px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${task.requiredWorkers}W · ${reqMat} · ${task.duration}s`, panelX + panelW - 10, ry + 8);
+
+      // Progress bar
+      const barX = panelX + 10;
+      const barY = ry + 18;
+      const barW = panelW - 62;
+      outlinedRect(barX, barY, barW, 10, '#181d23', '#495057', 1, 3);
+      if (task.progress > 0) {
+        ctx.fillStyle = statusColor;
+        roundRect(barX + 1, barY + 1, Math.max(4, ((barW - 2) * task.progress) / 100), 8, 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = statusColor;
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        task.status === 'completed' ? 'DONE' : `${task.progress}%`,
+        panelX + panelW - 10,
+        barY + 5
+      );
     });
 
     // Status notification banner (for started or blocked tasks)
