@@ -97,6 +97,82 @@
   ];
   window.GAME_WORKERS = WORKERS;
 
+  // Construction material inventory system
+  const MATERIAL_DEFS = {
+    bricks: { name: 'Bricks', color: '#d95d39', icon: 'B' },
+    cement: { name: 'Cement', color: '#adb5bd', icon: 'C' },
+    steel: { name: 'Steel', color: '#74c0fc', icon: 'S' },
+    wood: { name: 'Wooden Planks', color: '#deb887', icon: 'W' },
+  };
+
+  const inventory = {
+    bricks: { available: 40, used: 0, remaining: 40 },
+    cement: { available: 25, used: 0, remaining: 25 },
+    steel: { available: 18, used: 0, remaining: 18 },
+    wood: { available: 30, used: 0, remaining: 30 },
+  };
+
+  function syncRemaining(key) {
+    const item = inventory[key];
+    item.remaining = Math.max(0, item.available - item.used);
+  }
+
+  function hasRequiredMaterials(requirements) {
+    const missing = {};
+    let ok = true;
+    for (const [key, qty] of Object.entries(requirements)) {
+      const item = inventory[key];
+      const rem = item ? item.remaining : 0;
+      if (rem < qty) {
+        ok = false;
+        missing[key] = qty - rem;
+      }
+    }
+    return { ok, missing };
+  }
+
+  let statusBanner = { text: '', color: '#ffd43b', timer: 0 };
+  function showStatus(text, color = '#ffd43b', duration = 3) {
+    statusBanner = { text, color, timer: duration };
+  }
+
+  function startTaskWithMaterials(taskName, requirements) {
+    const check = hasRequiredMaterials(requirements);
+    if (!check.ok) {
+      const missingText = Object.entries(check.missing)
+        .map(([k, v]) => `${v} ${MATERIAL_DEFS[k]?.name || k}`)
+        .join(', ');
+      showStatus(`Cannot start "${taskName}": missing ${missingText}`, '#ff6b6b', 4);
+      console.warn(`Task blocked ("${taskName}"): missing ${missingText}`);
+      return false;
+    }
+    for (const [key, qty] of Object.entries(requirements)) {
+      inventory[key].used += qty;
+      syncRemaining(key);
+    }
+    showStatus(`Started "${taskName}" — materials allocated`, '#51cf66', 2.5);
+    return true;
+  }
+
+  function addMaterial(key, qty) {
+    if (!inventory[key] || qty <= 0) return;
+    inventory[key].available += qty;
+    syncRemaining(key);
+  }
+
+  function getTotalRemaining() {
+    return Object.values(inventory).reduce((sum, item) => sum + item.remaining, 0);
+  }
+
+  window.MATERIAL_INVENTORY = {
+    defs: MATERIAL_DEFS,
+    state: inventory,
+    hasRequiredMaterials,
+    startTaskWithMaterials,
+    addMaterial,
+    getTotalRemaining,
+  };
+
   function resizeCanvas() {
     const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
     const vw = window.innerWidth;
@@ -567,6 +643,9 @@
 
   // --- Worker simulation & cartoon character rendering ---
   function updateWorkers(dt) {
+    if (statusBanner.timer > 0) {
+      statusBanner.timer = Math.max(0, statusBanner.timer - dt);
+    }
     for (const w of WORKERS) {
       w.animTime += dt;
       if (w.state === 'walking' && w.speed > 0) {
@@ -734,9 +813,10 @@
     ctx.fillText('CONSTRUCTION SITE', 32, 30);
 
     const assignedCount = WORKERS.filter((w) => w.assigned).length;
+    const totalRemaining = getTotalRemaining();
     const stats = [
       { label: 'WORKERS', value: `${assignedCount} / ${WORKERS.length}`, color: '#74c0fc', x: 260 },
-      { label: 'MATERIALS', value: '0', color: '#ffe066', x: 425 },
+      { label: 'MATERIALS', value: `${totalRemaining}`, color: '#ffe066', x: 425 },
       { label: 'ACTIVE', value: `${assignedCount}`, color: '#ffa94d', x: 590 },
       { label: 'COMPLETED', value: '0', color: '#8ce99a', x: 755 },
     ];
@@ -750,6 +830,46 @@
       ctx.fillStyle = s.color;
       ctx.font = 'bold 15px system-ui, sans-serif';
       ctx.fillText(s.value, s.x + 12, 38);
+    }
+
+    // Compact Material Inventory Strip (Available / Used / Remaining)
+    const keys = ['bricks', 'cement', 'steel', 'wood'];
+    const chipW = 226;
+    const startX = 16;
+    const chipY = HUD_HEIGHT + 8;
+    keys.forEach((key, idx) => {
+      const def = MATERIAL_DEFS[key];
+      const item = inventory[key];
+      const x = startX + idx * (chipW + 8);
+      outlinedRect(x, chipY, chipW, 28, 'rgba(30, 36, 43, 0.86)', def.color, 1.6, 6);
+      // Color dot
+      ctx.fillStyle = def.color;
+      ctx.beginPath();
+      ctx.arc(x + 13, chipY + 14, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Name + counts
+      ctx.fillStyle = '#f8f9fa';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(def.name, x + 24, chipY + 14);
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`R:${item.remaining} U:${item.used} A:${item.available}`, x + chipW - 9, chipY + 14);
+    });
+
+    // Status notification banner (for started or blocked tasks)
+    if (statusBanner.timer > 0 && statusBanner.text) {
+      const bw = Math.min(LOGICAL_WIDTH - 40, Math.max(260, statusBanner.text.length * 6.8 + 28));
+      const bx = (LOGICAL_WIDTH - bw) / 2;
+      const by = HUD_HEIGHT + 44;
+      outlinedRect(bx, by, bw, 26, 'rgba(24, 29, 35, 0.92)', statusBanner.color, 2, 6);
+      ctx.fillStyle = statusBanner.color;
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(statusBanner.text, LOGICAL_WIDTH / 2, by + 13);
     }
   }
 
