@@ -901,8 +901,8 @@
     },
     2: {
       title: 'LEVEL 2: COMMERCIAL COMPLEX',
-      subtitle: '5 tasks, limited crew (3), tight materials & 120s deadline. Finish before time runs out!',
-      timeLimit: 120,
+      subtitle: '5 interdependent tasks, limited crew (3) & tight materials. No time limit!',
+      timeLimit: null,
       inventory: { bricks: 42, cement: 32, steel: 28, wood: 30 },
       tasks: [
         {
