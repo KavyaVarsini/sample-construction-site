@@ -305,6 +305,15 @@
   }
 
   function updateTasks(dt) {
+    if (gameState !== GAME_STATES.PLAYING) return;
+
+    // Countdown shift timer
+    levelTimer = Math.max(0, levelTimer - dt);
+    if (levelTimer <= 0) {
+      setGameState(GAME_STATES.GAME_OVER);
+      return;
+    }
+
     for (const task of TASKS) {
       if (task.status !== 'in_progress') continue;
       // Require correct worker allocation AND all required materials allocated
@@ -322,6 +331,10 @@
         }
         showStatus(`Completed: "${task.name}"! Workers returned to waiting area.`, '#51cf66', 3.5);
       }
+    }
+
+    if (TASKS.every((t) => t.status === 'completed')) {
+      setGameState(GAME_STATES.LEVEL_COMPLETED);
     }
   }
 
@@ -428,6 +441,17 @@
   function handleCanvasClick(event) {
     const pt = getLogicalPoint(event);
 
+    // Check overlay buttons when not actively playing
+    if (gameState !== GAME_STATES.PLAYING) {
+      for (const btn of overlayButtons) {
+        if (pt.x >= btn.x && pt.x <= btn.x + btn.w && pt.y >= btn.y && pt.y <= btn.y + btn.h) {
+          btn.onClick();
+          return;
+        }
+      }
+      return;
+    }
+
     // 0. Check material chips in Material Inventory Strip
     if (pt.y >= MATERIAL_STRIP.y && pt.y <= MATERIAL_STRIP.y + MATERIAL_STRIP.chipH) {
       for (let i = 0; i < MATERIAL_KEYS.length; i++) {
@@ -527,9 +551,101 @@
     container.style.height = `${Math.floor(displayHeight)}px`;
   }
 
+  const GAME_STATES = {
+    MAIN_MENU: 'MAIN_MENU',
+    LEVEL_INTRO: 'LEVEL_INTRO',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    LEVEL_COMPLETED: 'LEVEL_COMPLETED',
+    GAME_OVER: 'GAME_OVER',
+  };
+
+  let gameState = GAME_STATES.MAIN_MENU;
+  const LEVEL_DURATION = 120; // seconds
+  let levelTimer = LEVEL_DURATION;
+  let overlayButtons = [];
+
+  function setGameState(nextState) {
+    if (!Object.values(GAME_STATES).includes(nextState)) return;
+    gameState = nextState;
+    selectedWorkerId = null;
+    selectedTaskId = null;
+    selectedMaterialKey = null;
+  }
+
+  function resetLevel() {
+    levelTimer = LEVEL_DURATION;
+    statusBanner = { text: '', color: '#ffd43b', timer: 0 };
+
+    // Reset inventory
+    inventory.bricks = { available: 40, used: 0, remaining: 40 };
+    inventory.cement = { available: 25, used: 0, remaining: 25 };
+    inventory.steel = { available: 18, used: 0, remaining: 18 };
+    inventory.wood = { available: 30, used: 0, remaining: 30 };
+
+    // Reset tasks
+    for (const task of TASKS) {
+      task.elapsed = 0;
+      task.progress = 0;
+      task.status = 'pending';
+      task.assignedWorkerIds = [];
+      task.allocatedMaterials = {};
+      for (const key of Object.keys(task.requiredMaterials)) {
+        task.allocatedMaterials[key] = 0;
+      }
+    }
+
+    // Reset workers
+    const defaults = [
+      { id: 'sam', x: 92, y: 454, facing: 1, state: 'idle', assigned: false },
+      { id: 'maya', x: 280, y: 458, facing: 1, state: 'walking', assigned: true },
+      { id: 'leo', x: 562, y: 456, facing: -1, state: 'working', assigned: true },
+    ];
+    for (const d of defaults) {
+      const w = WORKERS.find((item) => item.id === d.id);
+      if (w) {
+        w.x = d.x;
+        w.y = d.y;
+        w.facing = d.facing;
+        w.state = d.state;
+        w.assigned = d.assigned;
+        w.assignedTaskId = null;
+      }
+    }
+    selectedWorkerId = null;
+    selectedTaskId = null;
+    selectedMaterialKey = null;
+  }
+
+  window.GAME_STATE = {
+    STATES: GAME_STATES,
+    get current() {
+      return gameState;
+    },
+    setState: setGameState,
+    resetLevel,
+  };
+
   function preventScrollKeys(event) {
     if (BLOCKED_KEYS.has(event.key) || BLOCKED_KEYS.has(event.code)) {
       event.preventDefault();
+    }
+    if (event.key === 'p' || event.key === 'P' || event.key === 'Escape') {
+      if (gameState === GAME_STATES.PLAYING) {
+        setGameState(GAME_STATES.PAUSED);
+      } else if (gameState === GAME_STATES.PAUSED) {
+        setGameState(GAME_STATES.PLAYING);
+      }
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      if (gameState === GAME_STATES.MAIN_MENU) {
+        resetLevel();
+        setGameState(GAME_STATES.LEVEL_INTRO);
+      } else if (gameState === GAME_STATES.LEVEL_INTRO) {
+        setGameState(GAME_STATES.PLAYING);
+      } else if (gameState === GAME_STATES.LEVEL_COMPLETED || gameState === GAME_STATES.GAME_OVER) {
+        resetLevel();
+        setGameState(GAME_STATES.LEVEL_INTRO);
+      }
     }
   }
 
@@ -1004,6 +1120,7 @@
 
   // --- Worker simulation & cartoon character rendering ---
   function updateWorkers(dt) {
+    if (gameState !== GAME_STATES.PLAYING) return;
     if (statusBanner.timer > 0) {
       statusBanner.timer = Math.max(0, statusBanner.timer - dt);
     }
@@ -1348,6 +1465,148 @@
     }
 
     drawHUD();
+    drawStateOverlay();
+  }
+
+  function drawStateOverlay() {
+    overlayButtons = [];
+    if (gameState === GAME_STATES.PLAYING) return;
+
+    // Dim backdrop
+    ctx.fillStyle = 'rgba(18, 22, 28, 0.72)';
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    const cardW = 460;
+    const cardH = 260;
+    const cx = (LOGICAL_WIDTH - cardW) / 2;
+    const cy = (LOGICAL_HEIGHT - cardH) / 2;
+    let accent = '#ffd43b';
+    let title = '';
+    let subtitle = '';
+    let buttons = [];
+
+    if (gameState === GAME_STATES.MAIN_MENU) {
+      accent = '#ffd43b';
+      title = 'CONSTRUCTION SITE';
+      subtitle = 'Assign workers, allocate materials, and finish all tasks before time runs out.';
+      buttons = [
+        {
+          label: 'START GAME',
+          color: '#2b8a3e',
+          onClick: () => {
+            resetLevel();
+            setGameState(GAME_STATES.LEVEL_INTRO);
+          },
+        },
+      ];
+    } else if (gameState === GAME_STATES.LEVEL_INTRO) {
+      accent = '#74c0fc';
+      title = 'LEVEL 1: SITE FOUNDATION';
+      subtitle = 'Complete all 4 tasks within 120s. Click a worker/material, then click a task.';
+      buttons = [
+        {
+          label: 'BEGIN SHIFT',
+          color: '#1971c2',
+          onClick: () => setGameState(GAME_STATES.PLAYING),
+        },
+        {
+          label: 'MAIN MENU',
+          color: '#495057',
+          onClick: () => setGameState(GAME_STATES.MAIN_MENU),
+        },
+      ];
+    } else if (gameState === GAME_STATES.PAUSED) {
+      accent = '#ffd43b';
+      title = 'PAUSED';
+      subtitle = 'Press P or ESC to resume your construction shift.';
+      buttons = [
+        {
+          label: 'RESUME',
+          color: '#2b8a3e',
+          onClick: () => setGameState(GAME_STATES.PLAYING),
+        },
+        {
+          label: 'RESTART',
+          color: '#d97706',
+          onClick: () => {
+            resetLevel();
+            setGameState(GAME_STATES.LEVEL_INTRO);
+          },
+        },
+        {
+          label: 'MAIN MENU',
+          color: '#495057',
+          onClick: () => setGameState(GAME_STATES.MAIN_MENU),
+        },
+      ];
+    } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
+      accent = '#51cf66';
+      title = 'LEVEL COMPLETED!';
+      subtitle = `All 4 tasks finished with ${Math.ceil(levelTimer)}s remaining!`;
+      buttons = [
+        {
+          label: 'PLAY AGAIN',
+          color: '#2b8a3e',
+          onClick: () => {
+            resetLevel();
+            setGameState(GAME_STATES.LEVEL_INTRO);
+          },
+        },
+        {
+          label: 'MAIN MENU',
+          color: '#495057',
+          onClick: () => setGameState(GAME_STATES.MAIN_MENU),
+        },
+      ];
+    } else if (gameState === GAME_STATES.GAME_OVER) {
+      accent = '#ff6b6b';
+      title = 'GAME OVER';
+      const done = TASKS.filter((t) => t.status === 'completed').length;
+      subtitle = `Time ran out! Completed ${done}/${TASKS.length} tasks.`;
+      buttons = [
+        {
+          label: 'RETRY',
+          color: '#e03131',
+          onClick: () => {
+            resetLevel();
+            setGameState(GAME_STATES.LEVEL_INTRO);
+          },
+        },
+        {
+          label: 'MAIN MENU',
+          color: '#495057',
+          onClick: () => setGameState(GAME_STATES.MAIN_MENU),
+        },
+      ];
+    }
+
+    outlinedRect(cx, cy, cardW, cardH, '#1e242b', accent, 3, 14);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, LOGICAL_WIDTH / 2, cy + 68);
+
+    ctx.fillStyle = '#dee2e6';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText(subtitle, LOGICAL_WIDTH / 2, cy + 114);
+
+    // Draw buttons horizontally centered
+    const btnH = 40;
+    const gap = 14;
+    const btnW = buttons.length === 3 ? 124 : 156;
+    const totalW = buttons.length * btnW + (buttons.length - 1) * gap;
+    let bx = (LOGICAL_WIDTH - totalW) / 2;
+    const by = cy + 168;
+
+    for (const b of buttons) {
+      outlinedRect(bx, by, btnW, btnH, b.color, '#ffffff', 2, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(b.label, bx + btnW / 2, by + btnH / 2);
+      overlayButtons.push({ x: bx, y: by, w: btnW, h: btnH, onClick: b.onClick });
+      bx += btnW + gap;
+    }
   }
 
   let lastTime = performance.now();
