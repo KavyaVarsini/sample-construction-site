@@ -321,7 +321,12 @@
 
     // Countdown shift timer only when level has a time limit
     if (levelTimer !== null) {
+      const prevSec = Math.ceil(levelTimer);
       levelTimer = Math.max(0, levelTimer - dt);
+      const currSec = Math.ceil(levelTimer);
+      if (currSec === 20 && prevSec > 20) {
+        showStatus('HURRY! Only 20 seconds remaining!', '#ff6b6b', 3);
+      }
       if (levelTimer <= 0) {
         setGameState(GAME_STATES.GAME_OVER);
         return;
@@ -703,8 +708,8 @@
     },
     2: {
       title: 'LEVEL 2: COMMERCIAL COMPLEX',
-      subtitle: '5 tasks, limited crew (3), tight materials & 150s timer. Prioritize wisely!',
-      timeLimit: 150,
+      subtitle: '5 tasks, limited crew (3), tight materials & 120s deadline. Finish before time runs out!',
+      timeLimit: 120,
       inventory: { bricks: 38, cement: 30, steel: 26, wood: 28 },
       tasks: [
         {
@@ -1785,6 +1790,16 @@
       ctx.fillStyle = s.color;
       ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.fillText(s.value, sx + 10, 38);
+
+      // Visual countdown progress bar inside TIME LEFT pill when timed
+      if (s.label === 'TIME LEFT' && levelTimer !== null && LEVEL_CONFIGS[currentLevel]?.timeLimit) {
+        const ratio = Math.max(0, Math.min(1, levelTimer / LEVEL_CONFIGS[currentLevel].timeLimit));
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(sx + 6, 44, s.w - 12, 3);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(sx + 6, 44, (s.w - 12) * ratio, 3);
+      }
+
       sx += s.w + 10;
     }
 
