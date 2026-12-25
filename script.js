@@ -134,6 +134,110 @@
     return { ok, missing };
   }
 
+  // --- Synthesized Web Audio SFX (no external assets required) ---
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration = 0.1, type = 'sine', vol = 0.08, delay = 0) {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  const SFX = {
+    assign: () => {
+      playTone(440, 0.08, 'triangle', 0.08, 0);
+      playTone(587, 0.1, 'triangle', 0.08, 0.06);
+    },
+    allocate: () => {
+      playTone(523, 0.07, 'sine', 0.07, 0);
+      playTone(659, 0.08, 'sine', 0.07, 0.05);
+    },
+    complete: () => {
+      playTone(523, 0.12, 'triangle', 0.09, 0);
+      playTone(659, 0.12, 'triangle', 0.09, 0.09);
+      playTone(784, 0.2, 'triangle', 0.1, 0.18);
+    },
+    warning: () => {
+      playTone(220, 0.11, 'square', 0.05, 0);
+      playTone(185, 0.14, 'square', 0.05, 0.1);
+    },
+    victory: () => {
+      playTone(523, 0.14, 'triangle', 0.1, 0);
+      playTone(659, 0.14, 'triangle', 0.1, 0.12);
+      playTone(784, 0.14, 'triangle', 0.1, 0.24);
+      playTone(1047, 0.35, 'triangle', 0.11, 0.36);
+    },
+    failure: () => {
+      playTone(330, 0.18, 'sawtooth', 0.06, 0);
+      playTone(277, 0.18, 'sawtooth', 0.06, 0.16);
+      playTone(220, 0.32, 'sawtooth', 0.06, 0.32);
+    },
+  };
+
+  // --- Subtle particle effects for allocation & completion ---
+  const particles = [];
+  function spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 35 + Math.random() * 75;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 20,
+        size: 3 + Math.random() * 3,
+        color,
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 90 * dt;
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   let statusBanner = { text: '', color: '#ffd43b', timer: 0 };
   function showStatus(text, color = '#ffd43b', duration = 3) {
     statusBanner = { text, color, timer: duration };
@@ -245,6 +349,7 @@
 
     if (!areDependenciesMet(task)) {
       performanceStats.wastedActions += 1;
+      SFX.warning();
       showStatus(`Locked! Complete first: ${getMissingDependencyNames(task)}`, '#ff6b6b', 3);
       return false;
     }
@@ -279,6 +384,7 @@
     worker.moveSpeed = 95;
     tutorial.workerAssigned = true;
     performanceStats.efficientAssignments += 1;
+    SFX.assign();
 
     showStatus(`Assigned ${worker.name} to "${task.name}" (${task.assignedWorkerIds.length}/${task.requiredWorkers})`, '#51cf66', 2.5);
 
@@ -351,6 +457,7 @@
         showStatus('HURRY! Only 20 seconds remaining!', '#ff6b6b', 3);
       }
       if (levelTimer <= 0) {
+        SFX.failure();
         setGameState(GAME_STATES.GAME_OVER);
         return;
       }
@@ -373,6 +480,9 @@
         task.status = 'completed';
         tutorial.objectiveCompleted = true;
         score += 250;
+        SFX.complete();
+        spawnBurst(558, 340, '#51cf66', 18);
+        spawnBurst(558, 340, '#ffd43b', 12);
         const toRelease = [...task.assignedWorkerIds];
         for (const wid of toRelease) {
           removeWorkerFromTask(wid, task.id, true);
@@ -383,6 +493,7 @@
 
     if (checkLevel1Victory().won) {
       score = calculatePerformanceScore().total;
+      SFX.victory();
       setGameState(GAME_STATES.LEVEL_COMPLETED);
     }
   }
@@ -437,6 +548,7 @@
 
     if (!areDependenciesMet(task)) {
       performanceStats.wastedActions += 1;
+      SFX.warning();
       showStatus(`Locked! Complete first: ${getMissingDependencyNames(task)}`, '#ff6b6b', 3);
       return false;
     }
@@ -470,6 +582,8 @@
     task.allocatedMaterials[materialKey] = already + amountToAllocate;
     tutorial.materialAllocated = true;
     performanceStats.correctAllocations += 1;
+    SFX.allocate();
+    spawnBurst(TASK_PANEL.x + TASK_PANEL.w / 2, TASK_PANEL.y + 40, def.color, 10);
 
     showStatus(
       `Allocated ${amountToAllocate} ${def.name} to "${task.name}" (${task.allocatedMaterials[materialKey]}/${req})`,
@@ -1564,6 +1678,7 @@
     }
     updateTasks(dt);
     updateBlockers(dt);
+    updateParticles(dt);
     for (const w of WORKERS) {
       w.animTime += dt;
       if (typeof w.targetX === 'number' && typeof w.targetY === 'number' && !w.arrived) {
@@ -2005,6 +2120,7 @@
       drawWorker(w);
     }
 
+    drawParticles();
     drawHUD();
     drawStateOverlay();
   }
