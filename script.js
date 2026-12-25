@@ -2576,7 +2576,49 @@
     requestAnimationFrame(gameLoop);
   }
 
+  function handleCanvasMouseMove(event) {
+    const pt = getLogicalPoint(event);
+    let hovering = false;
+
+    if (gameState !== GAME_STATES.PLAYING) {
+      hovering = overlayButtons.some(
+        (b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h
+      );
+    } else {
+      // HUD pause button
+      if (pt.x >= 912 && pt.x <= 948 && pt.y >= 11 && pt.y <= 49) {
+        hovering = true;
+      }
+      // Material chips
+      if (!hovering && pt.y >= MATERIAL_STRIP.y && pt.y <= MATERIAL_STRIP.y + MATERIAL_STRIP.chipH) {
+        for (let i = 0; i < MATERIAL_KEYS.length; i++) {
+          const x = MATERIAL_STRIP.startX + i * (MATERIAL_STRIP.chipW + MATERIAL_STRIP.gap);
+          if (pt.x >= x && pt.x <= x + MATERIAL_STRIP.chipW) {
+            hovering = true;
+            break;
+          }
+        }
+      }
+      // Task rows
+      if (!hovering && pt.x >= TASK_PANEL.x && pt.x <= TASK_PANEL.x + TASK_PANEL.w) {
+        const panelBottom = TASK_PANEL.y + TASK_PANEL.headerH + TASKS.length * TASK_PANEL.rowH;
+        if (pt.y >= TASK_PANEL.y + TASK_PANEL.headerH && pt.y <= panelBottom) {
+          hovering = true;
+        }
+      }
+      // Workers
+      if (!hovering) {
+        hovering = WORKERS.some(
+          (w) => pt.x >= w.x - 20 && pt.x <= w.x + 20 && pt.y >= w.y - 68 && pt.y <= w.y + 12
+        );
+      }
+    }
+
+    canvas.style.cursor = hovering ? 'pointer' : 'default';
+  }
+
   canvas.addEventListener('click', handleCanvasClick);
+  canvas.addEventListener('mousemove', handleCanvasMouseMove);
   canvas.addEventListener('contextmenu', handleCanvasContextMenu);
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('keydown', preventScrollKeys, { passive: false });
