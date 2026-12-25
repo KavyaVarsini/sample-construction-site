@@ -231,10 +231,12 @@
       return false;
     }
     if (task.assignedWorkerIds.includes(workerId)) {
+      performanceStats.wastedActions += 1;
       showStatus(`${worker.name} is already assigned to "${task.name}".`, '#ffd43b', 2);
       return false;
     }
     if (task.assignedWorkerIds.length >= task.requiredWorkers) {
+      performanceStats.wastedActions += 1;
       showStatus(`"${task.name}" already has ${task.requiredWorkers}/${task.requiredWorkers} workers.`, '#ff6b6b', 2.5);
       return false;
     }
@@ -252,6 +254,7 @@
     worker.y = 456;
     worker.facing = task.assignedWorkerIds.length % 2 === 1 ? 1 : -1;
     tutorial.workerAssigned = true;
+    performanceStats.efficientAssignments += 1;
 
     showStatus(`Assigned ${worker.name} to "${task.name}" (${task.assignedWorkerIds.length}/${task.requiredWorkers})`, '#51cf66', 2.5);
 
@@ -345,9 +348,7 @@
     }
 
     if (checkLevel1Victory().won) {
-      if (levelTimer !== null) {
-        score += Math.ceil(levelTimer) * 5;
-      }
+      score = calculatePerformanceScore().total;
       setGameState(GAME_STATES.LEVEL_COMPLETED);
     }
   }
@@ -406,15 +407,18 @@
     }
     const req = task.requiredMaterials[materialKey] || 0;
     if (req <= 0) {
+      performanceStats.wastedActions += 1;
       showStatus(`${def.name} is not required for "${task.name}".`, '#ffd43b', 2.5);
       return false;
     }
     const already = task.allocatedMaterials[materialKey] || 0;
     if (already >= req) {
+      performanceStats.wastedActions += 1;
       showStatus(`${def.name} for "${task.name}" is already fully allocated (${already}/${req}).`, '#ffd43b', 2.5);
       return false;
     }
     if (item.remaining <= 0) {
+      performanceStats.wastedActions += 1;
       showStatus(`Insufficient ${def.name}! 0 remaining in inventory.`, '#ff6b6b', 3.5);
       console.warn(`Insufficient ${def.name} for "${task.name}".`);
       return false;
@@ -425,6 +429,7 @@
     syncRemaining(materialKey);
     task.allocatedMaterials[materialKey] = already + amountToAllocate;
     tutorial.materialAllocated = true;
+    performanceStats.correctAllocations += 1;
 
     showStatus(
       `Allocated ${amountToAllocate} ${def.name} to "${task.name}" (${task.allocatedMaterials[materialKey]}/${req})`,
@@ -583,6 +588,45 @@
   let currentLevel = 1;
   let score = 0;
   let overlayButtons = [];
+  let performanceStats = {
+    efficientAssignments: 0,
+    correctAllocations: 0,
+    wastedActions: 0,
+  };
+
+  function calculatePerformanceScore() {
+    const completedCount = TASKS.filter((t) => t.status === 'completed').length;
+    const objectivesBonus = completedCount * 250;
+    const workerBonus = Math.max(0, 150 - performanceStats.wastedActions * 25);
+    const materialBonus = Math.max(0, performanceStats.correctAllocations * 25);
+    const noWasteBonus = performanceStats.wastedActions === 0 ? 100 : 0;
+    const timeBonus = levelTimer !== null ? Math.ceil(levelTimer) * 5 : 0;
+    const total = objectivesBonus + workerBonus + materialBonus + noWasteBonus + timeBonus;
+
+    let grade = 'C';
+    let feedback = 'Good start! Try avoiding invalid assignments and allocations next time.';
+    if (total >= 1100) {
+      grade = 'S';
+      feedback = 'Outstanding! Zero waste and super efficient site management!';
+    } else if (total >= 950) {
+      grade = 'A';
+      feedback = 'Great job! Very clean worker and material management.';
+    } else if (total >= 800) {
+      grade = 'B';
+      feedback = 'Solid work! All objectives completed with minor hiccups.';
+    }
+
+    return {
+      objectivesBonus,
+      workerBonus,
+      materialBonus,
+      noWasteBonus,
+      timeBonus,
+      total,
+      grade,
+      feedback,
+    };
+  }
 
   function setGameState(nextState) {
     if (!Object.values(GAME_STATES).includes(nextState)) return;
@@ -624,6 +668,11 @@
     levelTimer = LEVEL_DURATION;
     score = 0;
     statusBanner = { text: '', color: '#ffd43b', timer: 0 };
+    performanceStats = {
+      efficientAssignments: 0,
+      correctAllocations: 0,
+      wastedActions: 0,
+    };
     tutorial = {
       workerSelected: false,
       workerAssigned: false,
@@ -1638,8 +1687,8 @@
     } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
       accent = '#51cf66';
       title = 'LEVEL 1 COMPLETED!';
-      const victory = checkLevel1Victory();
-      subtitle = `Tasks: ${victory.completedCount}/${victory.totalCount} ✓  |  Materials Allocated: ✓  |  Score: ${score}`;
+      const perf = calculatePerformanceScore();
+      subtitle = `Grade ${perf.grade}  |  Score: ${perf.total}  (Obj +${perf.objectivesBonus}, Crew +${perf.workerBonus}, Mat +${perf.materialBonus}, No-Waste +${perf.noWasteBonus})`;
       buttons = [
         {
           label: 'PLAY AGAIN',
