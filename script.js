@@ -1318,12 +1318,132 @@
   }
 
   // --- Worker simulation & cartoon character rendering ---
+  // Level 2 moving blockers (patrol within predefined paths)
+  const LEVEL2_BLOCKERS = [
+    {
+      id: 'supply_cart',
+      type: 'cart',
+      x: 230,
+      y: 472,
+      minX: 215,
+      maxX: 675,
+      speed: 78,
+      dir: 1,
+      w: 58,
+      h: 22,
+    },
+    {
+      id: 'equipment_loader',
+      type: 'equipment',
+      x: 590,
+      y: 454,
+      minX: 430,
+      maxX: 650,
+      speed: 52,
+      dir: -1,
+      w: 44,
+      h: 24,
+    },
+    {
+      id: 'temp_barrier',
+      type: 'barrier',
+      x: 180,
+      y: 422,
+      w: 14,
+      h: 52,
+      cycleTimer: 0,
+      cycleDuration: 8, // active for 3.5s every 8s
+      active: false,
+    },
+  ];
+
+  function updateBlockers(dt) {
+    if (currentLevel !== 2) return;
+    for (const b of LEVEL2_BLOCKERS) {
+      if (b.type === 'cart' || b.type === 'equipment') {
+        b.x += b.dir * b.speed * dt;
+        if (b.x >= b.maxX) {
+          b.x = b.maxX;
+          b.dir = -1;
+        } else if (b.x <= b.minX) {
+          b.x = b.minX;
+          b.dir = 1;
+        }
+      } else if (b.type === 'barrier') {
+        b.cycleTimer = (b.cycleTimer + dt) % b.cycleDuration;
+        b.active = b.cycleTimer < 3.5;
+      }
+    }
+  }
+
+  function drawLevel2Blockers() {
+    if (currentLevel !== 2) return;
+
+    for (const b of LEVEL2_BLOCKERS) {
+      if (b.type === 'cart') {
+        // Dashed track line showing predefined path
+        ctx.strokeStyle = 'rgba(255, 212, 59, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(b.minX, b.y + 8);
+        ctx.lineTo(b.maxX + b.w, b.y + 8);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Supply cart body
+        outlinedRect(b.x, b.y - 12, b.w, 16, '#fd7e14', '#2b303a', 2, 3);
+        // Brick load on cart
+        outlinedRect(b.x + 8, b.y - 22, 24, 10, '#d95d39', '#2b303a', 1.5, 2);
+        // Warning beacon
+        ctx.fillStyle = Math.sin(performance.now() * 0.012) > 0 ? '#ffe066' : '#ffa94d';
+        ctx.beginPath();
+        ctx.arc(b.x + b.w - 10, b.y - 15, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Wheels
+        ctx.fillStyle = '#2b303a';
+        ctx.beginPath();
+        ctx.arc(b.x + 12, b.y + 6, 6, 0, Math.PI * 2);
+        ctx.arc(b.x + b.w - 12, b.y + 6, 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (b.type === 'equipment') {
+        // Mini-loader moving across active construction lane
+        ctx.save();
+        ctx.translate(b.x + b.w / 2, b.y);
+        ctx.scale(b.dir, 1);
+        outlinedRect(-20, -16, 40, 14, '#fcc419', '#2b303a', 2, 3);
+        outlinedRect(-8, -26, 18, 12, '#ffd43b', '#2b303a', 1.6, 2);
+        outlinedRect(18, -12, 10, 12, '#495057', '#2b303a', 1.6, 2);
+        ctx.fillStyle = '#2b303a';
+        ctx.beginPath();
+        ctx.arc(-12, 0, 5.5, 0, Math.PI * 2);
+        ctx.arc(12, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (b.type === 'barrier' && b.active) {
+        // Temporary striped hazard barrier
+        outlinedRect(b.x, b.y, b.w, b.h, '#ff922b', '#2b303a', 2, 3);
+        ctx.fillStyle = '#ffffff';
+        for (let sy = b.y + 6; sy < b.y + b.h - 6; sy += 12) {
+          ctx.fillRect(b.x + 2, sy, b.w - 4, 5);
+        }
+        outlinedRect(b.x - 18, b.y - 16, 50, 13, '#e03131', '#ffffff', 1.2, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BLOCKED', b.x + 7, b.y - 9.5);
+      }
+    }
+  }
+
   function updateWorkers(dt) {
     if (gameState !== GAME_STATES.PLAYING) return;
     if (statusBanner.timer > 0) {
       statusBanner.timer = Math.max(0, statusBanner.timer - dt);
     }
     updateTasks(dt);
+    updateBlockers(dt);
     for (const w of WORKERS) {
       w.animTime += dt;
       if (w.state === 'walking' && w.speed > 0) {
@@ -1697,6 +1817,7 @@
     drawMaterialStorageArea();
     drawActiveConstructionArea();
     drawCompletedTaskArea();
+    drawLevel2Blockers();
 
     // Draw workers sorted by Y position for depth
     const sorted = [...WORKERS].sort((a, b) => a.y - b.y);
