@@ -664,8 +664,86 @@
     return '';
   }
 
-  function resetLevel() {
-    levelTimer = LEVEL_DURATION;
+  // Level definitions (Level 1 = beginner, Level 2 = complex & strategic)
+  const LEVEL_CONFIGS = {
+    1: {
+      title: 'LEVEL 1: BEGINNER SITE',
+      subtitle: 'No time limit! Complete 3 simple tasks: click worker → task, then material → task.',
+      timeLimit: null,
+      inventory: { bricks: 50, cement: 40, steel: 30, wood: 40 },
+      tasks: [
+        {
+          id: 'foundation',
+          name: 'Foundation Work',
+          requiredWorkers: 1,
+          requiredMaterials: { cement: 8, steel: 4 },
+          duration: 6,
+        },
+        {
+          id: 'brick_wall',
+          name: 'Brick Wall Construction',
+          requiredWorkers: 1,
+          requiredMaterials: { bricks: 12, cement: 5 },
+          duration: 7,
+        },
+        {
+          id: 'roof',
+          name: 'Roof Completion',
+          requiredWorkers: 1,
+          requiredMaterials: { wood: 10, steel: 4 },
+          duration: 7,
+        },
+      ],
+    },
+    2: {
+      title: 'LEVEL 2: COMMERCIAL COMPLEX',
+      subtitle: '5 tasks, limited crew (3), tight materials & 150s timer. Prioritize wisely!',
+      timeLimit: 150,
+      inventory: { bricks: 38, cement: 30, steel: 26, wood: 28 },
+      tasks: [
+        {
+          id: 'foundation',
+          name: 'Foundation Work',
+          requiredWorkers: 1,
+          requiredMaterials: { cement: 10, steel: 6 },
+          duration: 8,
+        },
+        {
+          id: 'brick_wall',
+          name: 'Brick Wall Construction',
+          requiredWorkers: 2,
+          requiredMaterials: { bricks: 22, cement: 8 },
+          duration: 10,
+        },
+        {
+          id: 'steel_frame',
+          name: 'Steel Framework Install',
+          requiredWorkers: 2,
+          requiredMaterials: { steel: 14, wood: 8 },
+          duration: 12,
+        },
+        {
+          id: 'utilities',
+          name: 'Plumbing & Electrical',
+          requiredWorkers: 1,
+          requiredMaterials: { bricks: 16, cement: 6, steel: 6 },
+          duration: 9,
+        },
+        {
+          id: 'roof',
+          name: 'Roof Completion',
+          requiredWorkers: 2,
+          requiredMaterials: { wood: 20, cement: 6 },
+          duration: 11,
+        },
+      ],
+    },
+  };
+
+  function loadLevel(levelNum) {
+    currentLevel = LEVEL_CONFIGS[levelNum] ? levelNum : 1;
+    const cfg = LEVEL_CONFIGS[currentLevel];
+    levelTimer = cfg.timeLimit;
     score = 0;
     statusBanner = { text: '', color: '#ffd43b', timer: 0 };
     performanceStats = {
@@ -673,33 +751,45 @@
       correctAllocations: 0,
       wastedActions: 0,
     };
+
+    // Level 2 skips beginner tutorial
+    const skipTut = currentLevel > 1;
     tutorial = {
-      workerSelected: false,
-      workerAssigned: false,
-      materialAllocated: false,
-      taskStarted: false,
-      objectiveCompleted: false,
+      workerSelected: skipTut,
+      workerAssigned: skipTut,
+      materialAllocated: skipTut,
+      taskStarted: skipTut,
+      objectiveCompleted: skipTut,
     };
 
-    // Reset inventory (generous beginner stock for Level 1)
-    inventory.bricks = { available: 50, used: 0, remaining: 50 };
-    inventory.cement = { available: 40, used: 0, remaining: 40 };
-    inventory.steel = { available: 30, used: 0, remaining: 30 };
-    inventory.wood = { available: 40, used: 0, remaining: 40 };
-
-    // Reset tasks
-    for (const task of TASKS) {
-      task.elapsed = 0;
-      task.progress = 0;
-      task.status = 'pending';
-      task.assignedWorkerIds = [];
-      task.allocatedMaterials = {};
-      for (const key of Object.keys(task.requiredMaterials)) {
-        task.allocatedMaterials[key] = 0;
-      }
+    // Apply level inventory
+    for (const key of Object.keys(cfg.inventory)) {
+      const qty = cfg.inventory[key];
+      inventory[key] = { available: qty, used: 0, remaining: qty };
     }
 
-    // Reset workers (all 3 ready in Waiting Area for Level 1)
+    // Rebuild TASKS array in place
+    TASKS.length = 0;
+    for (const t of cfg.tasks) {
+      const allocatedMaterials = {};
+      for (const k of Object.keys(t.requiredMaterials)) {
+        allocatedMaterials[k] = 0;
+      }
+      TASKS.push({
+        id: t.id,
+        name: t.name,
+        requiredWorkers: t.requiredWorkers,
+        requiredMaterials: { ...t.requiredMaterials },
+        allocatedMaterials,
+        duration: t.duration,
+        elapsed: 0,
+        progress: 0,
+        status: 'pending',
+        assignedWorkerIds: [],
+      });
+    }
+
+    // Reset all 3 workers to Waiting Area
     const defaults = [
       { id: 'sam', x: 56, y: 454, facing: 1, state: 'idle', assigned: false },
       { id: 'maya', x: 98, y: 454, facing: 1, state: 'idle', assigned: false },
@@ -721,6 +811,10 @@
     selectedMaterialKey = null;
   }
 
+  function resetLevel() {
+    loadLevel(currentLevel);
+  }
+
   window.GAME_STATE = {
     STATES: GAME_STATES,
     get current() {
@@ -728,6 +822,7 @@
     },
     setState: setGameState,
     resetLevel,
+    loadLevel,
   };
 
   function preventScrollKeys(event) {
@@ -1645,9 +1740,10 @@
         },
       ];
     } else if (gameState === GAME_STATES.LEVEL_INTRO) {
-      accent = '#74c0fc';
-      title = 'LEVEL 1: BEGINNER SITE';
-      subtitle = 'No time limit! Complete 3 simple tasks: click worker → task, then material → task.';
+      const cfg = LEVEL_CONFIGS[currentLevel];
+      accent = currentLevel === 1 ? '#74c0fc' : '#ffa94d';
+      title = cfg.title;
+      subtitle = cfg.subtitle;
       buttons = [
         {
           label: 'BEGIN SHIFT',
@@ -1686,10 +1782,21 @@
       ];
     } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
       accent = '#51cf66';
-      title = 'LEVEL 1 COMPLETED!';
+      title = `LEVEL ${currentLevel} COMPLETED!`;
       const perf = calculatePerformanceScore();
       subtitle = `Grade ${perf.grade}  |  Score: ${perf.total}  (Obj +${perf.objectivesBonus}, Crew +${perf.workerBonus}, Mat +${perf.materialBonus}, No-Waste +${perf.noWasteBonus})`;
-      buttons = [
+      buttons = [];
+      if (LEVEL_CONFIGS[currentLevel + 1]) {
+        buttons.push({
+          label: `NEXT: LEVEL ${currentLevel + 1}`,
+          color: '#1971c2',
+          onClick: () => {
+            loadLevel(currentLevel + 1);
+            setGameState(GAME_STATES.LEVEL_INTRO);
+          },
+        });
+      }
+      buttons.push(
         {
           label: 'PLAY AGAIN',
           color: '#2b8a3e',
@@ -1702,8 +1809,8 @@
           label: 'MAIN MENU',
           color: '#495057',
           onClick: () => setGameState(GAME_STATES.MAIN_MENU),
-        },
-      ];
+        }
+      );
     } else if (gameState === GAME_STATES.GAME_OVER) {
       accent = '#ff6b6b';
       title = 'GAME OVER';
