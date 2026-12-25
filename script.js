@@ -249,10 +249,11 @@
     task.assignedWorkerIds.push(workerId);
     worker.assigned = true;
     worker.assignedTaskId = taskId;
-    worker.state = 'working';
-    worker.x = 460 + (task.assignedWorkerIds.length - 1) * 70;
-    worker.y = 456;
-    worker.facing = task.assignedWorkerIds.length % 2 === 1 ? 1 : -1;
+    worker.targetX = 460 + (task.assignedWorkerIds.length - 1) * 70;
+    worker.targetY = 456;
+    worker.arrived = false;
+    worker.state = 'walking';
+    worker.moveSpeed = 95;
     tutorial.workerAssigned = true;
     performanceStats.efficientAssignments += 1;
 
@@ -275,10 +276,11 @@
     }
     worker.assigned = false;
     worker.assignedTaskId = null;
-    worker.state = 'idle';
-    worker.x = getWorkerHomeX(workerId);
-    worker.y = 454;
-    worker.facing = 1;
+    worker.targetX = getWorkerHomeX(workerId);
+    worker.targetY = 454;
+    worker.arrived = false;
+    worker.state = 'walking';
+    worker.moveSpeed = 95;
 
     if (!silent) {
       showStatus(`Removed ${worker.name} back to Waiting Area.`, '#74c0fc', 2);
@@ -328,8 +330,12 @@
 
     for (const task of TASKS) {
       if (task.status !== 'in_progress') continue;
-      // Require correct worker allocation AND all required materials allocated
-      if (task.assignedWorkerIds.length < task.requiredWorkers) continue;
+      // Require correct worker allocation, arrival at task area, AND all required materials allocated
+      const arrivedWorkers = task.assignedWorkerIds.filter((wid) => {
+        const w = WORKERS.find((item) => item.id === wid);
+        return w && w.arrived !== false;
+      });
+      if (arrivedWorkers.length < task.requiredWorkers) continue;
       if (!hasAllAllocatedMaterials(task)) continue;
 
       task.elapsed = Math.min(task.duration, task.elapsed + dt);
@@ -1520,14 +1526,49 @@
     updateBlockers(dt);
     for (const w of WORKERS) {
       w.animTime += dt;
-      if (w.state === 'walking' && w.speed > 0) {
-        w.x += w.facing * w.speed * dt;
-        if (w.x >= w.patrolMax) {
-          w.x = w.patrolMax;
-          w.facing = -1;
-        } else if (w.x <= w.patrolMin) {
-          w.x = w.patrolMin;
-          w.facing = 1;
+      if (typeof w.targetX === 'number' && typeof w.targetY === 'number' && !w.arrived) {
+        const dx = w.targetX - w.x;
+        const dy = w.targetY - w.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= 4) {
+          w.x = w.targetX;
+          w.y = w.targetY;
+          w.arrived = true;
+          w.state = w.assigned ? 'working' : 'idle';
+          if (w.assigned) w.facing = 1;
+        } else {
+          const step = (w.moveSpeed || 95) * dt;
+          const dirX = dx / dist;
+          const dirY = dy / dist;
+          w.facing = dirX >= 0 ? 1 : -1;
+
+          // Obstacle avoidance / waiting behavior on Level 2
+          const nextRect = {
+            x: w.x + dirX * Math.max(12, step) - 14,
+            y: w.y + dirY * step - 36,
+            w: 28,
+            h: 40,
+          };
+          let blocked = false;
+          if (currentLevel === 2) {
+            for (const b of LEVEL2_BLOCKERS) {
+              if (b.type === 'barrier' && !b.active) continue;
+              if (rectsOverlap(nextRect, getBlockerRect(b))) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+
+          if (blocked) {
+            // Wait patiently for the obstacle/barrier to clear
+            w.state = 'idle';
+          } else {
+            w.state = 'walking';
+            w.x += dirX * Math.min(step, dist);
+            w.y += dirY * Math.min(step, dist);
+          }
         }
       }
     }
