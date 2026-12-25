@@ -631,6 +631,18 @@
       return;
     }
 
+    // Check HUD Pause button during PLAYING
+    if (
+      gameState === GAME_STATES.PLAYING &&
+      pt.x >= 912 &&
+      pt.x <= 948 &&
+      pt.y >= 11 &&
+      pt.y <= 49
+    ) {
+      setGameState(GAME_STATES.PAUSED);
+      return;
+    }
+
     // 0. Check material chips in Material Inventory Strip
     if (pt.y >= MATERIAL_STRIP.y && pt.y <= MATERIAL_STRIP.y + MATERIAL_STRIP.chipH) {
       for (let i = 0; i < MATERIAL_KEYS.length; i++) {
@@ -699,6 +711,23 @@
     selectedWorkerId = null;
     selectedTaskId = null;
     selectedMaterialKey = null;
+    particles.length = 0;
+
+    // Reset Level 2 blockers to initial positions
+    if (LEVEL2_BLOCKERS[0]) {
+      LEVEL2_BLOCKERS[0].x = 230;
+      LEVEL2_BLOCKERS[0].dir = 1;
+      LEVEL2_BLOCKERS[0].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[1]) {
+      LEVEL2_BLOCKERS[1].x = 590;
+      LEVEL2_BLOCKERS[1].dir = -1;
+      LEVEL2_BLOCKERS[1].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[2]) {
+      LEVEL2_BLOCKERS[2].cycleTimer = 0;
+      LEVEL2_BLOCKERS[2].active = false;
+    }
   }
 
   function handleCanvasContextMenu(event) {
@@ -792,6 +821,23 @@
     selectedWorkerId = null;
     selectedTaskId = null;
     selectedMaterialKey = null;
+    particles.length = 0;
+
+    // Reset Level 2 blockers to initial positions
+    if (LEVEL2_BLOCKERS[0]) {
+      LEVEL2_BLOCKERS[0].x = 230;
+      LEVEL2_BLOCKERS[0].dir = 1;
+      LEVEL2_BLOCKERS[0].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[1]) {
+      LEVEL2_BLOCKERS[1].x = 590;
+      LEVEL2_BLOCKERS[1].dir = -1;
+      LEVEL2_BLOCKERS[1].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[2]) {
+      LEVEL2_BLOCKERS[2].cycleTimer = 0;
+      LEVEL2_BLOCKERS[2].active = false;
+    }
   }
 
   // Interactive tutorial state (each step disappears once its action is completed)
@@ -973,6 +1019,23 @@
     selectedWorkerId = null;
     selectedTaskId = null;
     selectedMaterialKey = null;
+    particles.length = 0;
+
+    // Reset Level 2 blockers to initial positions
+    if (LEVEL2_BLOCKERS[0]) {
+      LEVEL2_BLOCKERS[0].x = 230;
+      LEVEL2_BLOCKERS[0].dir = 1;
+      LEVEL2_BLOCKERS[0].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[1]) {
+      LEVEL2_BLOCKERS[1].x = 590;
+      LEVEL2_BLOCKERS[1].dir = -1;
+      LEVEL2_BLOCKERS[1].inWorkZone = false;
+    }
+    if (LEVEL2_BLOCKERS[2]) {
+      LEVEL2_BLOCKERS[2].cycleTimer = 0;
+      LEVEL2_BLOCKERS[2].active = false;
+    }
   }
 
   function resetLevel() {
@@ -1955,6 +2018,14 @@
       }
 
       sx += s.w + 10;
+    }
+
+    // Clickable Pause button in top-right HUD corner
+    if (gameState === GAME_STATES.PLAYING) {
+      outlinedRect(912, 11, 36, 38, '#2b333d', '#ffd43b', 1.8, 8);
+      ctx.fillStyle = '#ffd43b';
+      ctx.fillRect(923, 21, 5, 18);
+      ctx.fillRect(932, 21, 5, 18);
     }
 
     // Compact Material Inventory Strip (Available / Used / Remaining — clickable to select)
