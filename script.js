@@ -38,6 +38,65 @@
   };
   window.GAME_ZONES = ZONES;
 
+  // Worker entities with idle, walking, working animations & assigned/unassigned states
+  const WORKERS = [
+    {
+      id: 'sam',
+      name: 'Sam',
+      x: 92,
+      y: 454,
+      facing: 1,
+      state: 'idle', // 'idle' | 'walking' | 'working'
+      assigned: false,
+      animTime: 0,
+      helmetColor: '#ffd43b',
+      vestColor: '#339af0',
+      shirtColor: '#e9ecef',
+      pantsColor: '#364fc7',
+      skinColor: '#f1c27d',
+      patrolMin: 92,
+      patrolMax: 92,
+      speed: 0,
+    },
+    {
+      id: 'maya',
+      name: 'Maya',
+      x: 280,
+      y: 458,
+      facing: 1,
+      state: 'walking',
+      assigned: true,
+      animTime: 1.4,
+      helmetColor: '#f8f9fa',
+      vestColor: '#ff922b',
+      shirtColor: '#495057',
+      pantsColor: '#2b303a',
+      skinColor: '#e0ac69',
+      patrolMin: 245,
+      patrolMax: 430,
+      speed: 58,
+    },
+    {
+      id: 'leo',
+      name: 'Leo',
+      x: 562,
+      y: 456,
+      facing: -1,
+      state: 'working',
+      assigned: true,
+      animTime: 2.7,
+      helmetColor: '#ffd43b',
+      vestColor: '#51cf66',
+      shirtColor: '#343a40',
+      pantsColor: '#495057',
+      skinColor: '#c68642',
+      patrolMin: 562,
+      patrolMax: 562,
+      speed: 0,
+    },
+  ];
+  window.GAME_WORKERS = WORKERS;
+
   function resizeCanvas() {
     const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
     const vw = window.innerWidth;
@@ -86,19 +145,16 @@
   }
 
   function drawZonePad(zone, fill, border, badgeBg, textColor) {
-    // Zone floor pad
     ctx.fillStyle = fill;
     roundRect(zone.x, zone.y, zone.w, zone.h, 10);
     ctx.fill();
 
-    // Dashed border
     ctx.strokeStyle = border;
     ctx.lineWidth = 2.5;
     ctx.setLineDash([7, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Label badge along bottom edge
     const badgeW = Math.min(zone.w - 16, zone.label.length * 7.2 + 18);
     const badgeX = zone.x + (zone.w - badgeW) / 2;
     const badgeY = zone.y + zone.h - 20;
@@ -118,7 +174,6 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, HUD_HEIGHT, LOGICAL_WIDTH, GROUND_Y - HUD_HEIGHT);
 
-    // Sun
     ctx.fillStyle = 'rgba(255, 224, 102, 0.28)';
     ctx.beginPath();
     ctx.arc(870, 118, 52, 0, Math.PI * 2);
@@ -128,7 +183,6 @@
     ctx.arc(870, 118, 32, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cartoon clouds
     const drawCloud = (x, y, s) => {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.beginPath();
@@ -142,7 +196,6 @@
     drawCloud(310, 98, 0.8);
     drawCloud(670, 126, 1.0);
 
-    // Rolling hills
     ctx.fillStyle = '#8cc79c';
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
@@ -153,7 +206,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Distant city silhouettes
     ctx.fillStyle = '#7fa1b8';
     const buildings = [
       [25, 316, 42, 76],
@@ -166,7 +218,6 @@
       ctx.fillRect(bx, by, bw, bh);
     }
 
-    // Back site fence
     ctx.strokeStyle = '#6c584c';
     ctx.lineWidth = 3;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
@@ -188,11 +239,9 @@
   }
 
   function drawGroundAndZones() {
-    // Grass strip
     ctx.fillStyle = '#72b85e';
     ctx.fillRect(0, GROUND_Y - 6, LOGICAL_WIDTH, 12);
 
-    // Sandy construction dirt
     const dirt = ctx.createLinearGradient(0, GROUND_Y, 0, LOGICAL_HEIGHT);
     dirt.addColorStop(0, '#d8a96c');
     dirt.addColorStop(0.6, '#c48f50');
@@ -200,7 +249,6 @@
     ctx.fillStyle = dirt;
     ctx.fillRect(0, GROUND_Y + 4, LOGICAL_WIDTH, LOGICAL_HEIGHT - GROUND_Y - 4);
 
-    // Front paved access lane
     ctx.fillStyle = '#5c646d';
     ctx.fillRect(0, 494, LOGICAL_WIDTH, 46);
     ctx.fillStyle = '#3f464e';
@@ -210,39 +258,13 @@
       ctx.fillRect(x, 516, 36, 4);
     }
 
-    // Visually distinct functional zones
-    drawZonePad(
-      ZONES.workerWaiting,
-      'rgba(116, 192, 252, 0.36)',
-      '#1971c2',
-      '#d0ebff',
-      '#1864ab'
-    );
-    drawZonePad(
-      ZONES.materialStorage,
-      'rgba(255, 224, 102, 0.36)',
-      '#d97706',
-      '#fff3bf',
-      '#92400e'
-    );
-    drawZonePad(
-      ZONES.activeConstruction,
-      'rgba(255, 169, 77, 0.34)',
-      '#e8590c',
-      '#ffe8cc',
-      '#9c3608'
-    );
-    drawZonePad(
-      ZONES.completedTask,
-      'rgba(140, 233, 154, 0.42)',
-      '#2b8a3e',
-      '#d3f9d8',
-      '#1b5e20'
-    );
+    drawZonePad(ZONES.workerWaiting, 'rgba(116, 192, 252, 0.36)', '#1971c2', '#d0ebff', '#1864ab');
+    drawZonePad(ZONES.materialStorage, 'rgba(255, 224, 102, 0.36)', '#d97706', '#fff3bf', '#92400e');
+    drawZonePad(ZONES.activeConstruction, 'rgba(255, 169, 77, 0.34)', '#e8590c', '#ffe8cc', '#9c3608');
+    drawZonePad(ZONES.completedTask, 'rgba(140, 233, 154, 0.42)', '#2b8a3e', '#d3f9d8', '#1b5e20');
   }
 
   function drawWorkerWaitingArea() {
-    // Blue break-area shelter canopy
     outlinedRect(28, GROUND_Y - 62, 134, 14, '#1c7ed6', '#183153', 2, 4);
     ctx.strokeStyle = '#343a40';
     ctx.lineWidth = 4;
@@ -253,12 +275,10 @@
     ctx.lineTo(150, GROUND_Y + 26);
     ctx.stroke();
 
-    // Wooden waiting bench
     outlinedRect(46, 424, 86, 12, '#c98a4b', '#2b303a', 2, 3);
     outlinedRect(52, 436, 8, 20, '#8d5b34', '#2b303a', 1.5);
     outlinedRect(118, 436, 8, 20, '#8d5b34', '#2b303a', 1.5);
 
-    // Water cooler
     outlinedRect(148, 426, 20, 30, '#e9ecef', '#2b303a', 1.8, 3);
     outlinedRect(150, 408, 16, 18, '#74c0fc', '#1971c2', 1.5, 4);
     ctx.fillStyle = '#e03131';
@@ -266,7 +286,6 @@
     ctx.fillStyle = '#1971c2';
     ctx.fillRect(160, 436, 4, 4);
 
-    // Hard-hat rack sign
     outlinedRect(56, GROUND_Y - 44, 78, 24, '#e7f5ff', '#1971c2', 1.8, 4);
     ctx.fillStyle = '#1864ab';
     ctx.font = 'bold 10px system-ui, sans-serif';
@@ -276,7 +295,6 @@
   }
 
   function drawMaterialStorageArea() {
-    // Storage container behind storage zone
     outlinedRect(204, GROUND_Y - 70, 120, 70, '#e67700', '#2b303a', 2.2, 4);
     ctx.fillStyle = '#d9480f';
     for (let rx = 216; rx < 314; rx += 14) {
@@ -284,7 +302,6 @@
     }
     outlinedRect(200, GROUND_Y - 76, 128, 10, '#f59f00', '#2b303a', 2, 2);
 
-    // Sand / gravel mound
     ctx.fillStyle = '#f2cc6b';
     ctx.strokeStyle = '#2b303a';
     ctx.lineWidth = 2;
@@ -295,7 +312,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Brick pallet
     outlinedRect(208, 444, 56, 7, '#a47148', '#2b303a', 1.5);
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
@@ -303,7 +319,6 @@
       }
     }
 
-    // Lumber stack
     outlinedRect(274, 444, 54, 7, '#8d5b34', '#2b303a', 1.5);
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
@@ -311,7 +326,6 @@
       }
     }
 
-    // Steel pipes
     for (let row = 0; row < 2; row++) {
       for (let i = 0; i < 3 - row; i++) {
         const px = 342 + i * 12 + row * 6;
@@ -334,7 +348,6 @@
 
     outlinedRect(cx - 22, baseY - 12, 44, 14, '#8f98a1', '#2b303a', 2, 3);
 
-    // Mast
     ctx.strokeStyle = '#f59f00';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
@@ -354,7 +367,6 @@
       ctx.stroke();
     }
 
-    // Jib
     const jibLeft = 412;
     const jibRight = 742;
     ctx.fillStyle = '#fcc419';
@@ -363,14 +375,10 @@
     ctx.fillRect(jibLeft, topY - 7, jibRight - jibLeft, 14);
     ctx.strokeRect(jibLeft, topY - 7, jibRight - jibLeft, 14);
 
-    // Counterweight
     outlinedRect(jibRight - 40, topY - 12, 36, 22, '#868e96', '#2b303a', 2, 3);
-
-    // Cab
     outlinedRect(cx - 24, topY + 8, 24, 24, '#ffd43b', '#2b303a', 2, 3);
     outlinedRect(cx - 20, topY + 12, 16, 11, '#a5d8ff', '#2b303a', 1.4, 2);
 
-    // Cable & steel I-beam
     const tx = 508;
     outlinedRect(tx - 10, topY + 7, 20, 8, '#495057', '#2b303a', 1.8, 2);
     ctx.strokeStyle = '#2b303a';
@@ -396,17 +404,13 @@
     const fw = 276;
     const fy = GROUND_Y - 10;
 
-    // Concrete foundation slab
     outlinedRect(fx - 10, fy, fw + 20, 20, '#adb5bd', '#2b303a', 2, 3);
-
-    // Partial concrete & brick walls
     outlinedRect(fx + 10, fy - 108, 104, 108, '#e9ecef', '#2b303a', 2);
     outlinedRect(fx + 114, fy - 80, 90, 80, '#e07a5f', '#2b303a', 2);
     outlinedRect(fx + 28, fy - 80, 28, 32, '#74c0fc', '#2b303a', 1.8, 2);
     outlinedRect(fx + 70, fy - 80, 28, 32, '#74c0fc', '#2b303a', 1.8, 2);
     outlinedRect(fx + 144, fy - 56, 28, 28, '#74c0fc', '#2b303a', 1.8, 2);
 
-    // Rebar rods
     ctx.strokeStyle = '#5c4033';
     ctx.lineWidth = 2;
     for (let rx = fx + 216; rx <= fx + 262; rx += 14) {
@@ -416,7 +420,6 @@
       ctx.stroke();
     }
 
-    // Scaffolding
     const sx = fx + 4;
     const sw = 212;
     const levels = [fy - 44, fy - 92, fy - 134];
@@ -454,7 +457,6 @@
       ctx.stroke();
     }
 
-    // Mini excavator inside active zone foreground
     const ex = 468;
     const ey = 450;
     outlinedRect(ex - 26, ey - 14, 52, 14, '#343a40', '#1d2228', 2, 7);
@@ -472,7 +474,6 @@
     ctx.lineCap = 'butt';
     outlinedRect(ex + 52, ey - 26, 14, 12, '#495057', '#2b303a', 1.8, 2);
 
-    // Cement mixer
     const mx = 626;
     const my = 448;
     outlinedRect(mx - 16, my - 8, 34, 7, '#495057', '#2b303a', 1.6, 2);
@@ -488,7 +489,6 @@
     outlinedRect(-6, -12, 8, 24, '#fff4e6', '#2b303a', 1.2);
     ctx.restore();
 
-    // Traffic cones flanking active zone
     const drawCone = (x, y) => {
       ctx.fillStyle = '#ff6b00';
       ctx.strokeStyle = '#2b303a';
@@ -508,11 +508,9 @@
   }
 
   function drawCompletedTaskArea() {
-    // Finished modular cabin / completed building preview
     const hx = 768;
     const hy = GROUND_Y - 76;
     outlinedRect(hx, hy, 118, 76, '#f8f9fa', '#2b303a', 2.2, 4);
-    // Pitched green roof
     ctx.fillStyle = '#2f9e44';
     ctx.strokeStyle = '#1b4332';
     ctx.lineWidth = 2.2;
@@ -523,12 +521,10 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Door & windows
     outlinedRect(hx + 46, hy + 34, 26, 42, '#8d5b34', '#2b303a', 1.8, 2);
     outlinedRect(hx + 14, hy + 24, 22, 22, '#74c0fc', '#2b303a', 1.6, 2);
     outlinedRect(hx + 82, hy + 24, 22, 22, '#74c0fc', '#2b303a', 1.6, 2);
 
-    // Checkmark badge above finished building
     ctx.fillStyle = '#2b8a3e';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.5;
@@ -544,7 +540,6 @@
     ctx.lineTo(hx + 66, hy - 54);
     ctx.stroke();
 
-    // Inspection clipboard stand inside completed zone
     const cx = 758;
     const cy = 414;
     outlinedRect(cx, cy, 46, 36, '#ffffff', '#2b8a3e', 2, 4);
@@ -560,7 +555,6 @@
     ctx.lineTo(cx + 28, cy + 28);
     ctx.stroke();
 
-    // Completed crates
     outlinedRect(850, 424, 34, 28, '#51cf66', '#1b5e20', 2, 3);
     outlinedRect(888, 424, 34, 28, '#51cf66', '#1b5e20', 2, 3);
     ctx.fillStyle = '#ffffff';
@@ -571,14 +565,167 @@
     ctx.fillText('✓', 905, 439);
   }
 
+  // --- Worker simulation & cartoon character rendering ---
+  function updateWorkers(dt) {
+    for (const w of WORKERS) {
+      w.animTime += dt;
+      if (w.state === 'walking' && w.speed > 0) {
+        w.x += w.facing * w.speed * dt;
+        if (w.x >= w.patrolMax) {
+          w.x = w.patrolMax;
+          w.facing = -1;
+        } else if (w.x <= w.patrolMin) {
+          w.x = w.patrolMin;
+          w.facing = 1;
+        }
+      }
+    }
+  }
+
+  function drawWorker(w) {
+    const t = w.animTime;
+    const isWalking = w.state === 'walking';
+    const isWorking = w.state === 'working';
+
+    // Animation offsets
+    const idleBob = Math.sin(t * 2.8) * 1.3;
+    const walkBob = Math.abs(Math.sin(t * 9.5)) * 3;
+    const bodyBob = isWalking ? -walkBob : idleBob;
+    const legSwing = isWalking ? Math.sin(t * 9.5) * 6 : 0;
+    const armSwing = isWalking ? Math.cos(t * 9.5) * 0.65 : isWorking ? -0.9 + Math.sin(t * 14) * 0.85 : Math.sin(t * 2) * 0.08;
+
+    ctx.save();
+    ctx.translate(w.x, w.y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 13, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flip horizontally based on facing direction for character body
+    ctx.save();
+    ctx.scale(w.facing, 1);
+
+    // Back leg
+    ctx.save();
+    ctx.translate(-3, -12 + bodyBob * 0.3);
+    ctx.rotate(-legSwing * 0.08);
+    outlinedRect(-4, 0, 7, 14, w.pantsColor, '#1d2228', 1.6, 2);
+    outlinedRect(-4, 11, 9, 4, '#2b303a', '#1d2228', 1.2, 2);
+    ctx.restore();
+
+    // Front leg
+    ctx.save();
+    ctx.translate(3, -12 + bodyBob * 0.3);
+    ctx.rotate(legSwing * 0.08);
+    outlinedRect(-3, 0, 7, 14, w.pantsColor, '#1d2228', 1.6, 2);
+    outlinedRect(-3, 11, 9, 4, '#2b303a', '#1d2228', 1.2, 2);
+    ctx.restore();
+
+    // Torso (shirt + safety vest)
+    const torsoY = -30 + bodyBob;
+    outlinedRect(-9, torsoY, 18, 19, w.shirtColor, '#1d2228', 1.8, 4);
+    outlinedRect(-9, torsoY + 1, 18, 17, w.vestColor, '#1d2228', 1.6, 3);
+    // Reflective vest stripes
+    ctx.fillStyle = '#f8f9fa';
+    ctx.fillRect(-8, torsoY + 10, 16, 3);
+    ctx.fillRect(-4, torsoY + 2, 2.5, 14);
+    ctx.fillRect(2.5, torsoY + 2, 2.5, 14);
+
+    // Head
+    const headY = -41 + bodyBob;
+    ctx.fillStyle = w.skinColor;
+    ctx.strokeStyle = '#1d2228';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, headY, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Eye (with subtle blink during idle)
+    const blinking = !isWalking && !isWorking && Math.sin(t * 1.4) > 0.96;
+    ctx.fillStyle = '#1d2228';
+    if (blinking) {
+      ctx.fillRect(2, headY - 1, 4, 1.5);
+    } else {
+      ctx.beginPath();
+      ctx.arc(4, headY - 1, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hard hat
+    ctx.fillStyle = w.helmetColor;
+    ctx.strokeStyle = '#1d2228';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, headY - 3, 10.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    outlinedRect(-11, headY - 4, 24, 3.5, w.helmetColor, '#1d2228', 1.4, 2);
+
+    // Front arm & optional tool
+    ctx.save();
+    ctx.translate(4, torsoY + 5);
+    ctx.rotate(armSwing);
+    outlinedRect(-3, 0, 6, 13, w.shirtColor, '#1d2228', 1.6, 3);
+    ctx.fillStyle = w.skinColor;
+    ctx.strokeStyle = '#1d2228';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 13, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isWorking) {
+      // Hammer in hand
+      outlinedRect(-1.5, 11, 3, 12, '#8d5b34', '#1d2228', 1.2, 1);
+      outlinedRect(-5, 21, 10, 5, '#868e96', '#1d2228', 1.4, 1);
+    }
+    ctx.restore();
+
+    // Working sparks effect on downward swing
+    if (isWorking && Math.sin(t * 14) > 0.65) {
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(20, torsoY + 12);
+      ctx.lineTo(25, torsoY + 7);
+      ctx.moveTo(21, torsoY + 14);
+      ctx.lineTo(27, torsoY + 14);
+      ctx.moveTo(20, torsoY + 16);
+      ctx.lineTo(24, torsoY + 21);
+      ctx.stroke();
+    }
+
+    ctx.restore(); // end facing flip
+
+    // Name tag + Assigned/Unassigned state pill (unflipped)
+    const pillColor = w.assigned ? '#2b8a3e' : '#495057';
+    const stateText = w.assigned ? w.state.toUpperCase() : 'UNASSIGNED';
+    const pillW = Math.max(46, stateText.length * 5.2 + 12);
+    outlinedRect(-pillW / 2, -68 + bodyBob, pillW, 13, pillColor, '#ffffff', 1.2, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(stateText, 0, -61.5 + bodyBob);
+
+    // Worker name below pill
+    ctx.fillStyle = '#1e242b';
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.fillText(w.name, 0, -52 + bodyBob);
+
+    ctx.restore();
+  }
+
   function drawHUD() {
-    // Full-width top HUD bar
     ctx.fillStyle = '#1e242b';
     ctx.fillRect(0, 0, LOGICAL_WIDTH, HUD_HEIGHT);
     ctx.fillStyle = '#ffd43b';
     ctx.fillRect(0, HUD_HEIGHT - 3, LOGICAL_WIDTH, 3);
 
-    // Game title badge
     outlinedRect(16, 11, 220, 38, '#2b333d', '#ffd43b', 2, 8);
     ctx.fillStyle = '#ffd43b';
     ctx.font = 'bold 16px system-ui, sans-serif';
@@ -586,11 +733,11 @@
     ctx.textBaseline = 'middle';
     ctx.fillText('CONSTRUCTION SITE', 32, 30);
 
-    // HUD Stat Pills
+    const assignedCount = WORKERS.filter((w) => w.assigned).length;
     const stats = [
-      { label: 'WORKERS', value: '0 / 3', color: '#74c0fc', x: 260 },
+      { label: 'WORKERS', value: `${assignedCount} / ${WORKERS.length}`, color: '#74c0fc', x: 260 },
       { label: 'MATERIALS', value: '0', color: '#ffe066', x: 425 },
-      { label: 'ACTIVE', value: '0', color: '#ffa94d', x: 590 },
+      { label: 'ACTIVE', value: `${assignedCount}`, color: '#ffa94d', x: 590 },
       { label: 'COMPLETED', value: '0', color: '#8ce99a', x: 755 },
     ];
 
@@ -615,12 +762,28 @@
     drawMaterialStorageArea();
     drawActiveConstructionArea();
     drawCompletedTaskArea();
+
+    // Draw workers sorted by Y position for depth
+    const sorted = [...WORKERS].sort((a, b) => a.y - b.y);
+    for (const w of sorted) {
+      drawWorker(w);
+    }
+
     drawHUD();
+  }
+
+  let lastTime = performance.now();
+  function gameLoop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    updateWorkers(dt);
+    render();
+    requestAnimationFrame(gameLoop);
   }
 
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('keydown', preventScrollKeys, { passive: false });
 
   resizeCanvas();
-  render();
+  requestAnimationFrame(gameLoop);
 })();
