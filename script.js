@@ -251,6 +251,7 @@
     worker.x = 460 + (task.assignedWorkerIds.length - 1) * 70;
     worker.y = 456;
     worker.facing = task.assignedWorkerIds.length % 2 === 1 ? 1 : -1;
+    tutorial.workerAssigned = true;
 
     showStatus(`Assigned ${worker.name} to "${task.name}" (${task.assignedWorkerIds.length}/${task.requiredWorkers})`, '#51cf66', 2.5);
 
@@ -293,6 +294,7 @@
       return false;
     }
     task.status = 'in_progress';
+    tutorial.taskStarted = true;
     return true;
   }
 
@@ -319,6 +321,7 @@
       if (task.elapsed >= task.duration) {
         task.progress = 100;
         task.status = 'completed';
+        tutorial.objectiveCompleted = true;
         score += 250;
         const toRelease = [...task.assignedWorkerIds];
         for (const wid of toRelease) {
@@ -408,6 +411,7 @@
     item.used += amountToAllocate;
     syncRemaining(materialKey);
     task.allocatedMaterials[materialKey] = already + amountToAllocate;
+    tutorial.materialAllocated = true;
 
     showStatus(
       `Allocated ${amountToAllocate} ${def.name} to "${task.name}" (${task.allocatedMaterials[materialKey]}/${req})`,
@@ -421,6 +425,7 @@
       task.assignedWorkerIds.length >= task.requiredWorkers
     ) {
       task.status = 'in_progress';
+      tutorial.taskStarted = true;
       showStatus(`Started "${task.name}"!`, '#51cf66', 2.5);
     }
     return true;
@@ -506,6 +511,7 @@
           selectedWorkerId = null;
         } else {
           selectedWorkerId = w.id;
+          tutorial.workerSelected = true;
           const status = w.assigned ? 'Click their task or right-click to remove' : 'Click a task to assign';
           showStatus(`Selected ${w.name} — ${status}`, '#74c0fc', 2.8);
         }
@@ -573,10 +579,45 @@
     selectedMaterialKey = null;
   }
 
+  // Interactive tutorial state (each step disappears once its action is completed)
+  let tutorial = {
+    workerSelected: false,
+    workerAssigned: false,
+    materialAllocated: false,
+    taskStarted: false,
+    objectiveCompleted: false,
+  };
+
+  function getActiveTutorialMessage() {
+    if (!tutorial.workerSelected) {
+      return 'TUTORIAL 1/5: Click a worker (Sam, Maya, or Leo) in the blue Waiting Area to select them.';
+    }
+    if (!tutorial.workerAssigned) {
+      return 'TUTORIAL 2/5: Click a task in CONSTRUCTION TASKS to assign your selected worker.';
+    }
+    if (!tutorial.materialAllocated) {
+      return 'TUTORIAL 3/5: Click a material chip at the top, then click a task to allocate it.';
+    }
+    if (!tutorial.taskStarted) {
+      return 'TUTORIAL 4/5: Assign required workers & materials to a task to start building!';
+    }
+    if (!tutorial.objectiveCompleted) {
+      return 'TUTORIAL 5/5: Keep tasks active until they reach 100% to complete objectives!';
+    }
+    return '';
+  }
+
   function resetLevel() {
     levelTimer = LEVEL_DURATION;
     score = 0;
     statusBanner = { text: '', color: '#ffd43b', timer: 0 };
+    tutorial = {
+      workerSelected: false,
+      workerAssigned: false,
+      materialAllocated: false,
+      taskStarted: false,
+      objectiveCompleted: false,
+    };
 
     // Reset inventory (generous beginner stock for Level 1)
     inventory.bricks = { available: 50, used: 0, remaining: 50 };
@@ -1460,34 +1501,20 @@
       );
     });
 
-    // Beginner tutorial hint banner during Level 1 when no temporary status banner is active
+    // Interactive tutorial banner (disappears step-by-step after each relevant action)
     if (gameState === GAME_STATES.PLAYING && statusBanner.timer <= 0) {
-      const anyAssigned = TASKS.some((t) => t.assignedWorkerIds.length > 0);
-      const anyAllocated = TASKS.some((t) =>
-        Object.values(t.allocatedMaterials || {}).some((v) => v > 0)
-      );
-      let hint = '';
-      if (!anyAssigned && !selectedWorkerId) {
-        hint = 'TUTORIAL: Click a worker (Sam, Maya, or Leo) in the blue Waiting Area.';
-      } else if (!anyAssigned && selectedWorkerId) {
-        hint = 'TUTORIAL: Great! Now click a task in CONSTRUCTION TASKS to assign them.';
-      } else if (!anyAllocated && !selectedMaterialKey) {
-        hint = 'TUTORIAL: Now click a material chip at the top (Bricks, Cement, Steel, or Wood).';
-      } else if (!anyAllocated && selectedMaterialKey) {
-        hint = 'TUTORIAL: Click a task that needs that material to allocate it and start work!';
-      } else {
-        hint = 'LEVEL 1: Assign workers & allocate materials to finish all 3 tasks!';
+      const hint = getActiveTutorialMessage();
+      if (hint) {
+        const bw = Math.min(LOGICAL_WIDTH - 40, Math.max(320, hint.length * 6.5 + 28));
+        const bx = (LOGICAL_WIDTH - bw) / 2;
+        const by = HUD_HEIGHT + 44;
+        outlinedRect(bx, by, bw, 24, 'rgba(24, 29, 35, 0.9)', '#74c0fc', 1.6, 6);
+        ctx.fillStyle = '#e7f5ff';
+        ctx.font = 'bold 10.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hint, LOGICAL_WIDTH / 2, by + 12);
       }
-
-      const bw = Math.min(LOGICAL_WIDTH - 40, Math.max(320, hint.length * 6.5 + 28));
-      const bx = (LOGICAL_WIDTH - bw) / 2;
-      const by = HUD_HEIGHT + 44;
-      outlinedRect(bx, by, bw, 24, 'rgba(24, 29, 35, 0.88)', '#74c0fc', 1.6, 6);
-      ctx.fillStyle = '#e7f5ff';
-      ctx.font = 'bold 10.5px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(hint, LOGICAL_WIDTH / 2, by + 12);
     }
 
     // Status notification banner (for started or blocked tasks)
