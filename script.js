@@ -43,55 +43,58 @@
     {
       id: 'sam',
       name: 'Sam',
-      x: 92,
+      x: 56,
       y: 454,
       facing: 1,
       state: 'idle', // 'idle' | 'walking' | 'working'
       assigned: false,
+      assignedTaskId: null,
       animTime: 0,
       helmetColor: '#ffd43b',
       vestColor: '#339af0',
       shirtColor: '#e9ecef',
       pantsColor: '#364fc7',
       skinColor: '#f1c27d',
-      patrolMin: 92,
-      patrolMax: 92,
+      patrolMin: 56,
+      patrolMax: 56,
       speed: 0,
     },
     {
       id: 'maya',
       name: 'Maya',
-      x: 280,
-      y: 458,
+      x: 98,
+      y: 454,
       facing: 1,
-      state: 'walking',
-      assigned: true,
+      state: 'idle',
+      assigned: false,
+      assignedTaskId: null,
       animTime: 1.4,
       helmetColor: '#f8f9fa',
       vestColor: '#ff922b',
       shirtColor: '#495057',
       pantsColor: '#2b303a',
       skinColor: '#e0ac69',
-      patrolMin: 245,
-      patrolMax: 430,
-      speed: 58,
+      patrolMin: 98,
+      patrolMax: 98,
+      speed: 0,
     },
     {
       id: 'leo',
       name: 'Leo',
-      x: 562,
-      y: 456,
-      facing: -1,
-      state: 'working',
-      assigned: true,
+      x: 140,
+      y: 454,
+      facing: 1,
+      state: 'idle',
+      assigned: false,
+      assignedTaskId: null,
       animTime: 2.7,
       helmetColor: '#ffd43b',
       vestColor: '#51cf66',
       shirtColor: '#343a40',
       pantsColor: '#495057',
       skinColor: '#c68642',
-      patrolMin: 562,
-      patrolMax: 562,
+      patrolMin: 140,
+      patrolMax: 140,
       speed: 0,
     },
   ];
@@ -106,10 +109,10 @@
   };
 
   const inventory = {
-    bricks: { available: 40, used: 0, remaining: 40 },
-    cement: { available: 25, used: 0, remaining: 25 },
-    steel: { available: 18, used: 0, remaining: 18 },
-    wood: { available: 30, used: 0, remaining: 30 },
+    bricks: { available: 50, used: 0, remaining: 50 },
+    cement: { available: 40, used: 0, remaining: 40 },
+    steel: { available: 30, used: 0, remaining: 30 },
+    wood: { available: 40, used: 0, remaining: 40 },
   };
 
   function syncRemaining(key) {
@@ -173,14 +176,14 @@
     getTotalRemaining,
   };
 
-  // Construction tasks system
+  // Level 1 beginner-friendly construction tasks (3 simple tasks)
   const TASKS = [
     {
       id: 'foundation',
       name: 'Foundation Work',
       requiredWorkers: 1,
       requiredMaterials: { cement: 8, steel: 4 },
-      duration: 8,
+      duration: 6,
       elapsed: 0,
       progress: 0,
       status: 'pending', // 'pending' | 'in_progress' | 'completed'
@@ -190,19 +193,8 @@
       id: 'brick_wall',
       name: 'Brick Wall Construction',
       requiredWorkers: 1,
-      requiredMaterials: { bricks: 16, cement: 5 },
-      duration: 10,
-      elapsed: 0,
-      progress: 0,
-      status: 'pending',
-      assignedWorkerIds: [],
-    },
-    {
-      id: 'steel_frame',
-      name: 'Steel Framework Installation',
-      requiredWorkers: 2,
-      requiredMaterials: { steel: 8, wood: 6 },
-      duration: 12,
+      requiredMaterials: { bricks: 12, cement: 5 },
+      duration: 7,
       elapsed: 0,
       progress: 0,
       status: 'pending',
@@ -211,9 +203,9 @@
     {
       id: 'roof',
       name: 'Roof Completion',
-      requiredWorkers: 2,
-      requiredMaterials: { wood: 14, cement: 4, bricks: 6 },
-      duration: 10,
+      requiredWorkers: 1,
+      requiredMaterials: { wood: 10, steel: 4 },
+      duration: 7,
       elapsed: 0,
       progress: 0,
       status: 'pending',
@@ -307,11 +299,13 @@
   function updateTasks(dt) {
     if (gameState !== GAME_STATES.PLAYING) return;
 
-    // Countdown shift timer
-    levelTimer = Math.max(0, levelTimer - dt);
-    if (levelTimer <= 0) {
-      setGameState(GAME_STATES.GAME_OVER);
-      return;
+    // Countdown shift timer only when level has a time limit
+    if (levelTimer !== null) {
+      levelTimer = Math.max(0, levelTimer - dt);
+      if (levelTimer <= 0) {
+        setGameState(GAME_STATES.GAME_OVER);
+        return;
+      }
     }
 
     for (const task of TASKS) {
@@ -335,7 +329,9 @@
     }
 
     if (TASKS.every((t) => t.status === 'completed')) {
-      score += Math.ceil(levelTimer) * 5;
+      if (levelTimer !== null) {
+        score += Math.ceil(levelTimer) * 5;
+      }
       setGameState(GAME_STATES.LEVEL_COMPLETED);
     }
   }
@@ -563,7 +559,7 @@
   };
 
   let gameState = GAME_STATES.MAIN_MENU;
-  const LEVEL_DURATION = 120; // seconds
+  const LEVEL_DURATION = null; // No time pressure on Level 1
   let levelTimer = LEVEL_DURATION;
   let currentLevel = 1;
   let score = 0;
@@ -582,11 +578,11 @@
     score = 0;
     statusBanner = { text: '', color: '#ffd43b', timer: 0 };
 
-    // Reset inventory
-    inventory.bricks = { available: 40, used: 0, remaining: 40 };
-    inventory.cement = { available: 25, used: 0, remaining: 25 };
-    inventory.steel = { available: 18, used: 0, remaining: 18 };
-    inventory.wood = { available: 30, used: 0, remaining: 30 };
+    // Reset inventory (generous beginner stock for Level 1)
+    inventory.bricks = { available: 50, used: 0, remaining: 50 };
+    inventory.cement = { available: 40, used: 0, remaining: 40 };
+    inventory.steel = { available: 30, used: 0, remaining: 30 };
+    inventory.wood = { available: 40, used: 0, remaining: 40 };
 
     // Reset tasks
     for (const task of TASKS) {
@@ -600,11 +596,11 @@
       }
     }
 
-    // Reset workers
+    // Reset workers (all 3 ready in Waiting Area for Level 1)
     const defaults = [
-      { id: 'sam', x: 92, y: 454, facing: 1, state: 'idle', assigned: false },
-      { id: 'maya', x: 280, y: 458, facing: 1, state: 'walking', assigned: true },
-      { id: 'leo', x: 562, y: 456, facing: -1, state: 'working', assigned: true },
+      { id: 'sam', x: 56, y: 454, facing: 1, state: 'idle', assigned: false },
+      { id: 'maya', x: 98, y: 454, facing: 1, state: 'idle', assigned: false },
+      { id: 'leo', x: 140, y: 454, facing: 1, state: 'idle', assigned: false },
     ];
     for (const d of defaults) {
       const w = WORKERS.find((item) => item.id === d.id);
@@ -1319,11 +1315,19 @@
     const availableWorkers = WORKERS.filter((w) => !w.assigned).length;
     const completedCount = TASKS.filter((t) => t.status === 'completed').length;
     const pendingCount = TASKS.filter((t) => t.status === 'pending').length;
-    const timeColor = levelTimer <= 20 ? '#ff6b6b' : levelTimer <= 45 ? '#ffa94d' : '#74c0fc';
+    const timeText = levelTimer === null ? 'NO LIMIT' : formatTime(levelTimer);
+    const timeColor =
+      levelTimer === null
+        ? '#8ce99a'
+        : levelTimer <= 20
+        ? '#ff6b6b'
+        : levelTimer <= 45
+        ? '#ffa94d'
+        : '#74c0fc';
 
     const stats = [
       { label: 'SCORE', value: `${score}`, color: '#ffe066', w: 112 },
-      { label: 'TIME LEFT', value: formatTime(levelTimer), color: timeColor, w: 116 },
+      { label: 'TIME LEFT', value: timeText, color: timeColor, w: 116 },
       { label: 'COMPLETED', value: `${completedCount}/${TASKS.length}`, color: '#8ce99a', w: 120 },
       { label: 'PENDING', value: `${pendingCount}`, color: '#ffa94d', w: 104 },
       { label: 'AVAIL. CREW', value: `${availableWorkers}/${WORKERS.length}`, color: '#74c0fc', w: 122 },
@@ -1456,6 +1460,36 @@
       );
     });
 
+    // Beginner tutorial hint banner during Level 1 when no temporary status banner is active
+    if (gameState === GAME_STATES.PLAYING && statusBanner.timer <= 0) {
+      const anyAssigned = TASKS.some((t) => t.assignedWorkerIds.length > 0);
+      const anyAllocated = TASKS.some((t) =>
+        Object.values(t.allocatedMaterials || {}).some((v) => v > 0)
+      );
+      let hint = '';
+      if (!anyAssigned && !selectedWorkerId) {
+        hint = 'TUTORIAL: Click a worker (Sam, Maya, or Leo) in the blue Waiting Area.';
+      } else if (!anyAssigned && selectedWorkerId) {
+        hint = 'TUTORIAL: Great! Now click a task in CONSTRUCTION TASKS to assign them.';
+      } else if (!anyAllocated && !selectedMaterialKey) {
+        hint = 'TUTORIAL: Now click a material chip at the top (Bricks, Cement, Steel, or Wood).';
+      } else if (!anyAllocated && selectedMaterialKey) {
+        hint = 'TUTORIAL: Click a task that needs that material to allocate it and start work!';
+      } else {
+        hint = 'LEVEL 1: Assign workers & allocate materials to finish all 3 tasks!';
+      }
+
+      const bw = Math.min(LOGICAL_WIDTH - 40, Math.max(320, hint.length * 6.5 + 28));
+      const bx = (LOGICAL_WIDTH - bw) / 2;
+      const by = HUD_HEIGHT + 44;
+      outlinedRect(bx, by, bw, 24, 'rgba(24, 29, 35, 0.88)', '#74c0fc', 1.6, 6);
+      ctx.fillStyle = '#e7f5ff';
+      ctx.font = 'bold 10.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hint, LOGICAL_WIDTH / 2, by + 12);
+    }
+
     // Status notification banner (for started or blocked tasks)
     if (statusBanner.timer > 0 && statusBanner.text) {
       const bw = Math.min(LOGICAL_WIDTH - 40, Math.max(260, statusBanner.text.length * 6.8 + 28));
@@ -1523,8 +1557,8 @@
       ];
     } else if (gameState === GAME_STATES.LEVEL_INTRO) {
       accent = '#74c0fc';
-      title = 'LEVEL 1: SITE FOUNDATION';
-      subtitle = 'Complete all 4 tasks within 120s. Click a worker/material, then click a task.';
+      title = 'LEVEL 1: BEGINNER SITE';
+      subtitle = 'No time limit! Complete 3 simple tasks: click worker → task, then material → task.';
       buttons = [
         {
           label: 'BEGIN SHIFT',
@@ -1564,7 +1598,10 @@
     } else if (gameState === GAME_STATES.LEVEL_COMPLETED) {
       accent = '#51cf66';
       title = 'LEVEL COMPLETED!';
-      subtitle = `All 4 tasks finished with ${Math.ceil(levelTimer)}s remaining!`;
+      subtitle =
+        levelTimer === null
+          ? `All ${TASKS.length} tasks finished! Final Score: ${score}`
+          : `All ${TASKS.length} tasks finished with ${Math.ceil(levelTimer)}s remaining!`;
       buttons = [
         {
           label: 'PLAY AGAIN',
