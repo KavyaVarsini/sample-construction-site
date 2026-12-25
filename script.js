@@ -221,9 +221,82 @@
     },
   ];
 
+  let selectedWorkerId = null;
+  let selectedTaskId = null;
+
+  function getWorkerHomeX(workerId) {
+    const idx = WORKERS.findIndex((w) => w.id === workerId);
+    return 56 + Math.max(0, idx) * 42;
+  }
+
+  function assignWorkerToTask(workerId, taskId) {
+    const worker = WORKERS.find((w) => w.id === workerId);
+    const task = TASKS.find((t) => t.id === taskId);
+    if (!worker || !task) return false;
+
+    if (task.status === 'completed') {
+      showStatus(`"${task.name}" is already completed.`, '#ff6b6b', 2.5);
+      return false;
+    }
+    if (task.assignedWorkerIds.includes(workerId)) {
+      showStatus(`${worker.name} is already assigned to "${task.name}".`, '#ffd43b', 2);
+      return false;
+    }
+    if (task.assignedWorkerIds.length >= task.requiredWorkers) {
+      showStatus(`"${task.name}" already has ${task.requiredWorkers}/${task.requiredWorkers} workers.`, '#ff6b6b', 2.5);
+      return false;
+    }
+
+    // Remove from any previous task first
+    if (worker.assignedTaskId && worker.assignedTaskId !== taskId) {
+      removeWorkerFromTask(workerId, worker.assignedTaskId, true);
+    }
+
+    task.assignedWorkerIds.push(workerId);
+    worker.assigned = true;
+    worker.assignedTaskId = taskId;
+    worker.state = 'working';
+    worker.x = 460 + (task.assignedWorkerIds.length - 1) * 70;
+    worker.y = 456;
+    worker.facing = task.assignedWorkerIds.length % 2 === 1 ? 1 : -1;
+
+    showStatus(`Assigned ${worker.name} to "${task.name}" (${task.assignedWorkerIds.length}/${task.requiredWorkers})`, '#51cf66', 2.5);
+
+    // Auto-start when required workers are assigned
+    if (task.status === 'pending' && task.assignedWorkerIds.length >= task.requiredWorkers) {
+      startTask(task.id);
+    }
+    return true;
+  }
+
+  function removeWorkerFromTask(workerId, taskId, silent = false) {
+    const worker = WORKERS.find((w) => w.id === workerId);
+    const task = TASKS.find((t) => t.id === taskId);
+    if (!worker) return false;
+
+    if (task) {
+      task.assignedWorkerIds = task.assignedWorkerIds.filter((id) => id !== workerId);
+    }
+    worker.assigned = false;
+    worker.assignedTaskId = null;
+    worker.state = 'idle';
+    worker.x = getWorkerHomeX(workerId);
+    worker.y = 454;
+    worker.facing = 1;
+
+    if (!silent) {
+      showStatus(`Removed ${worker.name} back to Waiting Area.`, '#74c0fc', 2);
+    }
+    return true;
+  }
+
   function startTask(taskId) {
     const task = TASKS.find((t) => t.id === taskId);
     if (!task || task.status !== 'pending') return false;
+    if (task.assignedWorkerIds.length < task.requiredWorkers) {
+      showStatus(`Assign ${task.requiredWorkers - task.assignedWorkerIds.length} more worker(s) to "${task.name}".`, '#ffd43b', 2.5);
+      return false;
+    }
     if (!startTaskWithMaterials(task.name, task.requiredMaterials)) {
       return false;
     }
@@ -234,12 +307,17 @@
   function updateTasks(dt) {
     for (const task of TASKS) {
       if (task.status !== 'in_progress') continue;
+      if (task.assignedWorkerIds.length < task.requiredWorkers) continue;
       task.elapsed = Math.min(task.duration, task.elapsed + dt);
       task.progress = Math.round((task.elapsed / task.duration) * 100);
       if (task.elapsed >= task.duration) {
         task.progress = 100;
         task.status = 'completed';
-        showStatus(`Completed: "${task.name}"!`, '#51cf66', 3);
+        const toRelease = [...task.assignedWorkerIds];
+        for (const wid of toRelease) {
+          removeWorkerFromTask(wid, task.id, true);
+        }
+        showStatus(`Completed: "${task.name}"! Workers returned to waiting area.`, '#51cf66', 3.5);
       }
     }
   }
@@ -247,7 +325,85 @@
   window.CONSTRUCTION_TASKS = {
     list: TASKS,
     startTask,
+    assignWorkerToTask,
+    removeWorkerFromTask,
   };
+
+  // Layout bounds for Task Panel (shared by rendering & mouse hit-testing)
+  const TASK_PANEL = {
+    x: 16,
+    y: HUD_HEIGHT + 44,
+    w: 248,
+    rowH: 38,
+    headerH: 22,
+  };
+
+  function getLogicalPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+    };
+  }
+
+  function handleCanvasClick(event) {
+    const pt = getLogicalPoint(event);
+
+    // 1. Check task rows in Task Panel
+    if (pt.x >= TASK_PANEL.x && pt.x <= TASK_PANEL.x + TASK_PANEL.w) {
+      for (let i = 0; i < TASKS.length; i++) {
+        const ry = TASK_PANEL.y + TASK_PANEL.headerH + i * TASK_PANEL.rowH;
+        if (pt.y >= ry && pt.y <= ry + TASK_PANEL.rowH) {
+          const task = TASKS[i];
+          selectedTaskId = task.id;
+          if (selectedWorkerId) {
+            const worker = WORKERS.find((w) => w.id === selectedWorkerId);
+            if (worker && task.assignedWorkerIds.includes(selectedWorkerId)) {
+              removeWorkerFromTask(selectedWorkerId, task.id);
+            } else {
+              assignWorkerToTask(selectedWorkerId, task.id);
+            }
+          } else {
+            showStatus(`Selected task: "${task.name}" (${task.assignedWorkerIds.length}/${task.requiredWorkers} workers)`, '#ffd43b', 2);
+          }
+          return;
+        }
+      }
+    }
+
+    // 2. Check worker hitboxes
+    for (let i = WORKERS.length - 1; i >= 0; i--) {
+      const w = WORKERS[i];
+      if (pt.x >= w.x - 20 && pt.x <= w.x + 20 && pt.y >= w.y - 68 && pt.y <= w.y + 12) {
+        if (selectedWorkerId === w.id) {
+          selectedWorkerId = null;
+        } else {
+          selectedWorkerId = w.id;
+          const status = w.assigned ? 'Click their task or right-click to remove' : 'Click a task to assign';
+          showStatus(`Selected ${w.name} — ${status}`, '#74c0fc', 2.8);
+        }
+        return;
+      }
+    }
+
+    // 3. Clicked empty space: clear selection
+    selectedWorkerId = null;
+    selectedTaskId = null;
+  }
+
+  function handleCanvasContextMenu(event) {
+    event.preventDefault();
+    const pt = getLogicalPoint(event);
+    for (let i = WORKERS.length - 1; i >= 0; i--) {
+      const w = WORKERS[i];
+      if (pt.x >= w.x - 20 && pt.x <= w.x + 20 && pt.y >= w.y - 68 && pt.y <= w.y + 12) {
+        if (w.assigned) {
+          removeWorkerFromTask(w.id, w.assignedTaskId);
+        }
+        return;
+      }
+    }
+  }
 
   function resizeCanvas() {
     const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
@@ -753,6 +909,15 @@
     ctx.save();
     ctx.translate(w.x, w.y);
 
+    // Selection ring if this worker is selected
+    if (selectedWorkerId === w.id) {
+      ctx.strokeStyle = '#ffd43b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 18, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.beginPath();
@@ -938,11 +1103,11 @@
     });
 
     // Compact Task Progress Panel (upper-left)
-    const panelX = 16;
-    const panelY = HUD_HEIGHT + 44;
-    const panelW = 248;
-    const rowH = 38;
-    const panelH = 22 + TASKS.length * rowH;
+    const panelX = TASK_PANEL.x;
+    const panelY = TASK_PANEL.y;
+    const panelW = TASK_PANEL.w;
+    const rowH = TASK_PANEL.rowH;
+    const panelH = TASK_PANEL.headerH + TASKS.length * rowH;
     outlinedRect(panelX, panelY, panelW, panelH, 'rgba(30, 36, 43, 0.84)', '#495057', 1.6, 8);
     ctx.fillStyle = '#ffd43b';
     ctx.font = 'bold 10px system-ui, sans-serif';
@@ -951,7 +1116,16 @@
     ctx.fillText('CONSTRUCTION TASKS', panelX + 10, panelY + 12);
 
     TASKS.forEach((task, i) => {
-      const ry = panelY + 22 + i * rowH;
+      const ry = panelY + TASK_PANEL.headerH + i * rowH;
+      const isSelected = selectedTaskId === task.id;
+      if (isSelected) {
+        ctx.fillStyle = 'rgba(255, 212, 59, 0.16)';
+        roundRect(panelX + 4, ry + 1, panelW - 8, rowH - 2, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd43b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
       const statusColor =
         task.status === 'completed'
           ? '#51cf66'
@@ -970,7 +1144,11 @@
       ctx.fillStyle = statusColor;
       ctx.font = 'bold 8.5px system-ui, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(`${task.requiredWorkers}W · ${reqMat} · ${task.duration}s`, panelX + panelW - 10, ry + 8);
+      ctx.fillText(
+        `${task.assignedWorkerIds.length}/${task.requiredWorkers}W · ${reqMat} · ${task.duration}s`,
+        panelX + panelW - 10,
+        ry + 8
+      );
 
       // Progress bar
       const barX = panelX + 10;
@@ -1034,6 +1212,8 @@
     requestAnimationFrame(gameLoop);
   }
 
+  canvas.addEventListener('click', handleCanvasClick);
+  canvas.addEventListener('contextmenu', handleCanvasContextMenu);
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('keydown', preventScrollKeys, { passive: false });
 
