@@ -325,15 +325,17 @@
       if (task.elapsed >= task.duration) {
         task.progress = 100;
         task.status = 'completed';
+        score += 250;
         const toRelease = [...task.assignedWorkerIds];
         for (const wid of toRelease) {
           removeWorkerFromTask(wid, task.id, true);
         }
-        showStatus(`Completed: "${task.name}"! Workers returned to waiting area.`, '#51cf66', 3.5);
+        showStatus(`Completed: "${task.name}"! (+250 pts)`, '#51cf66', 3.5);
       }
     }
 
     if (TASKS.every((t) => t.status === 'completed')) {
+      score += Math.ceil(levelTimer) * 5;
       setGameState(GAME_STATES.LEVEL_COMPLETED);
     }
   }
@@ -563,6 +565,8 @@
   let gameState = GAME_STATES.MAIN_MENU;
   const LEVEL_DURATION = 120; // seconds
   let levelTimer = LEVEL_DURATION;
+  let currentLevel = 1;
+  let score = 0;
   let overlayButtons = [];
 
   function setGameState(nextState) {
@@ -575,6 +579,7 @@
 
   function resetLevel() {
     levelTimer = LEVEL_DURATION;
+    score = 0;
     statusBanner = { text: '', color: '#ffd43b', timer: 0 };
 
     // Reset inventory
@@ -1287,38 +1292,55 @@
     ctx.restore();
   }
 
+  function formatTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r.toString().padStart(2, '0')}`;
+  }
+
   function drawHUD() {
     ctx.fillStyle = '#1e242b';
     ctx.fillRect(0, 0, LOGICAL_WIDTH, HUD_HEIGHT);
     ctx.fillStyle = '#ffd43b';
     ctx.fillRect(0, HUD_HEIGHT - 3, LOGICAL_WIDTH, 3);
 
-    outlinedRect(16, 11, 220, 38, '#2b333d', '#ffd43b', 2, 8);
-    ctx.fillStyle = '#ffd43b';
-    ctx.font = 'bold 16px system-ui, sans-serif';
+    // Brand / Level badge
+    outlinedRect(12, 11, 148, 38, '#2b333d', '#ffd43b', 2, 8);
+    ctx.fillStyle = '#adb5bd';
+    ctx.font = 'bold 8.5px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CONSTRUCTION SITE', 32, 30);
+    ctx.fillText('CONSTRUCTION SITE', 22, 22);
+    ctx.fillStyle = '#ffd43b';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText(`LEVEL ${currentLevel}`, 22, 38);
 
-    const assignedCount = WORKERS.filter((w) => w.assigned).length;
+    const availableWorkers = WORKERS.filter((w) => !w.assigned).length;
     const completedCount = TASKS.filter((t) => t.status === 'completed').length;
-    const totalRemaining = getTotalRemaining();
+    const pendingCount = TASKS.filter((t) => t.status === 'pending').length;
+    const timeColor = levelTimer <= 20 ? '#ff6b6b' : levelTimer <= 45 ? '#ffa94d' : '#74c0fc';
+
     const stats = [
-      { label: 'WORKERS', value: `${assignedCount} / ${WORKERS.length}`, color: '#74c0fc', x: 260 },
-      { label: 'MATERIALS', value: `${totalRemaining}`, color: '#ffe066', x: 425 },
-      { label: 'ACTIVE', value: `${TASKS.filter((t) => t.status === 'in_progress').length}`, color: '#ffa94d', x: 590 },
-      { label: 'COMPLETED', value: `${completedCount} / ${TASKS.length}`, color: '#8ce99a', x: 755 },
+      { label: 'SCORE', value: `${score}`, color: '#ffe066', w: 112 },
+      { label: 'TIME LEFT', value: formatTime(levelTimer), color: timeColor, w: 116 },
+      { label: 'COMPLETED', value: `${completedCount}/${TASKS.length}`, color: '#8ce99a', w: 120 },
+      { label: 'PENDING', value: `${pendingCount}`, color: '#ffa94d', w: 104 },
+      { label: 'AVAIL. CREW', value: `${availableWorkers}/${WORKERS.length}`, color: '#74c0fc', w: 122 },
+      { label: 'MATERIALS', value: `${getTotalRemaining()}`, color: '#ffd43b', w: 118 },
     ];
 
+    let sx = 172;
     for (const s of stats) {
-      outlinedRect(s.x, 11, 150, 38, '#2b333d', s.color, 1.8, 8);
+      outlinedRect(sx, 11, s.w, 38, '#2b333d', s.color, 1.6, 8);
       ctx.fillStyle = '#adb5bd';
-      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.font = 'bold 8.5px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(s.label, s.x + 12, 22);
+      ctx.fillText(s.label, sx + 10, 22);
       ctx.fillStyle = s.color;
-      ctx.font = 'bold 15px system-ui, sans-serif';
-      ctx.fillText(s.value, s.x + 12, 38);
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText(s.value, sx + 10, 38);
+      sx += s.w + 10;
     }
 
     // Compact Material Inventory Strip (Available / Used / Remaining — clickable to select)
