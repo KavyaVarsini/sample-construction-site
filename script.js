@@ -338,6 +338,82 @@
     headerH: 22,
   };
 
+  // Layout bounds for Material Inventory Strip (shared by rendering & mouse hit-testing)
+  const MATERIAL_KEYS = ['bricks', 'cement', 'steel', 'wood'];
+  const MATERIAL_STRIP = {
+    startX: 16,
+    y: HUD_HEIGHT + 8,
+    chipW: 226,
+    chipH: 28,
+    gap: 8,
+  };
+  let selectedMaterialKey = null;
+
+  // Ensure each task tracks its allocated materials
+  for (const task of TASKS) {
+    task.allocatedMaterials = {};
+    for (const key of Object.keys(task.requiredMaterials)) {
+      task.allocatedMaterials[key] = 0;
+    }
+  }
+
+  function hasAllAllocatedMaterials(task) {
+    for (const [key, req] of Object.entries(task.requiredMaterials)) {
+      if ((task.allocatedMaterials[key] || 0) < req) return false;
+    }
+    return true;
+  }
+
+  function allocateMaterialToTask(materialKey, taskId) {
+    const task = TASKS.find((t) => t.id === taskId);
+    const def = MATERIAL_DEFS[materialKey];
+    const item = inventory[materialKey];
+    if (!task || !def || !item) return false;
+
+    if (task.status === 'completed') {
+      showStatus(`"${task.name}" is already completed.`, '#ff6b6b', 2.5);
+      return false;
+    }
+    const req = task.requiredMaterials[materialKey] || 0;
+    if (req <= 0) {
+      showStatus(`${def.name} is not required for "${task.name}".`, '#ffd43b', 2.5);
+      return false;
+    }
+    const already = task.allocatedMaterials[materialKey] || 0;
+    if (already >= req) {
+      showStatus(`${def.name} for "${task.name}" is already fully allocated (${already}/${req}).`, '#ffd43b', 2.5);
+      return false;
+    }
+    if (item.remaining <= 0) {
+      showStatus(`Insufficient ${def.name}! 0 remaining in inventory.`, '#ff6b6b', 3.5);
+      console.warn(`Insufficient ${def.name} for "${task.name}".`);
+      return false;
+    }
+
+    const amountToAllocate = Math.min(item.remaining, req - already);
+    item.used += amountToAllocate;
+    syncRemaining(materialKey);
+    task.allocatedMaterials[materialKey] = already + amountToAllocate;
+
+    showStatus(
+      `Allocated ${amountToAllocate} ${def.name} to "${task.name}" (${task.allocatedMaterials[materialKey]}/${req})`,
+      '#51cf66',
+      2.5
+    );
+
+    if (
+      task.status === 'pending' &&
+      hasAllAllocatedMaterials(task) &&
+      task.assignedWorkerIds.length >= task.requiredWorkers
+    ) {
+      task.status = 'in_progress';
+      showStatus(`Started "${task.name}"!`, '#51cf66', 2.5);
+    }
+    return true;
+  }
+
+  window.CONSTRUCTION_TASKS.allocateMaterialToTask = allocateMaterialToTask;
+
   function getLogicalPoint(event) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -349,6 +425,29 @@
   function handleCanvasClick(event) {
     const pt = getLogicalPoint(event);
 
+    // 0. Check material chips in Material Inventory Strip
+    if (pt.y >= MATERIAL_STRIP.y && pt.y <= MATERIAL_STRIP.y + MATERIAL_STRIP.chipH) {
+      for (let i = 0; i < MATERIAL_KEYS.length; i++) {
+        const key = MATERIAL_KEYS[i];
+        const x = MATERIAL_STRIP.startX + i * (MATERIAL_STRIP.chipW + MATERIAL_STRIP.gap);
+        if (pt.x >= x && pt.x <= x + MATERIAL_STRIP.chipW) {
+          if (selectedMaterialKey === key) {
+            selectedMaterialKey = null;
+          } else {
+            selectedMaterialKey = key;
+            selectedWorkerId = null;
+            const item = inventory[key];
+            if (item.remaining <= 0) {
+              showStatus(`Insufficient ${MATERIAL_DEFS[key].name}! (0 remaining)`, '#ff6b6b', 3);
+            } else {
+              showStatus(`Selected ${MATERIAL_DEFS[key].name} — click a task to allocate`, '#ffe066', 2.5);
+            }
+          }
+          return;
+        }
+      }
+    }
+
     // 1. Check task rows in Task Panel
     if (pt.x >= TASK_PANEL.x && pt.x <= TASK_PANEL.x + TASK_PANEL.w) {
       for (let i = 0; i < TASKS.length; i++) {
@@ -356,7 +455,9 @@
         if (pt.y >= ry && pt.y <= ry + TASK_PANEL.rowH) {
           const task = TASKS[i];
           selectedTaskId = task.id;
-          if (selectedWorkerId) {
+          if (selectedMaterialKey) {
+            allocateMaterialToTask(selectedMaterialKey, task.id);
+          } else if (selectedWorkerId) {
             const worker = WORKERS.find((w) => w.id === selectedWorkerId);
             if (worker && task.assignedWorkerIds.includes(selectedWorkerId)) {
               removeWorkerFromTask(selectedWorkerId, task.id);
@@ -375,6 +476,7 @@
     for (let i = WORKERS.length - 1; i >= 0; i--) {
       const w = WORKERS[i];
       if (pt.x >= w.x - 20 && pt.x <= w.x + 20 && pt.y >= w.y - 68 && pt.y <= w.y + 12) {
+        selectedMaterialKey = null;
         if (selectedWorkerId === w.id) {
           selectedWorkerId = null;
         } else {
@@ -389,6 +491,7 @@
     // 3. Clicked empty space: clear selection
     selectedWorkerId = null;
     selectedTaskId = null;
+    selectedMaterialKey = null;
   }
 
   function handleCanvasContextMenu(event) {
@@ -1075,31 +1178,38 @@
       ctx.fillText(s.value, s.x + 12, 38);
     }
 
-    // Compact Material Inventory Strip (Available / Used / Remaining)
-    const keys = ['bricks', 'cement', 'steel', 'wood'];
-    const chipW = 226;
-    const startX = 16;
-    const chipY = HUD_HEIGHT + 8;
-    keys.forEach((key, idx) => {
+    // Compact Material Inventory Strip (Available / Used / Remaining — clickable to select)
+    MATERIAL_KEYS.forEach((key, idx) => {
       const def = MATERIAL_DEFS[key];
       const item = inventory[key];
-      const x = startX + idx * (chipW + 8);
-      outlinedRect(x, chipY, chipW, 28, 'rgba(30, 36, 43, 0.86)', def.color, 1.6, 6);
+      const x = MATERIAL_STRIP.startX + idx * (MATERIAL_STRIP.chipW + MATERIAL_STRIP.gap);
+      const isSelected = selectedMaterialKey === key;
+      const borderColor = isSelected ? '#ffd43b' : item.remaining <= 0 ? '#ff6b6b' : def.color;
+      outlinedRect(
+        x,
+        MATERIAL_STRIP.y,
+        MATERIAL_STRIP.chipW,
+        MATERIAL_STRIP.chipH,
+        isSelected ? 'rgba(52, 58, 64, 0.96)' : 'rgba(30, 36, 43, 0.86)',
+        borderColor,
+        isSelected ? 2.6 : 1.6,
+        6
+      );
       // Color dot
       ctx.fillStyle = def.color;
       ctx.beginPath();
-      ctx.arc(x + 13, chipY + 14, 5.5, 0, Math.PI * 2);
+      ctx.arc(x + 13, MATERIAL_STRIP.y + 14, 5.5, 0, Math.PI * 2);
       ctx.fill();
       // Name + counts
       ctx.fillStyle = '#f8f9fa';
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(def.name, x + 24, chipY + 14);
-      ctx.fillStyle = '#ffe066';
+      ctx.fillText(def.name, x + 24, MATERIAL_STRIP.y + 14);
+      ctx.fillStyle = item.remaining <= 0 ? '#ff6b6b' : '#ffe066';
       ctx.font = 'bold 9.5px system-ui, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(`R:${item.remaining} U:${item.used} A:${item.available}`, x + chipW - 9, chipY + 14);
+      ctx.fillText(`R:${item.remaining} U:${item.used} A:${item.available}`, x + MATERIAL_STRIP.chipW - 9, MATERIAL_STRIP.y + 14);
     });
 
     // Compact Task Progress Panel (upper-left)
