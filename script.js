@@ -221,10 +221,33 @@
     return 56 + Math.max(0, idx) * 42;
   }
 
+  function areDependenciesMet(task) {
+    if (!task.dependsOn || task.dependsOn.length === 0) return true;
+    return task.dependsOn.every((depId) => {
+      const dep = TASKS.find((t) => t.id === depId);
+      return dep && dep.status === 'completed';
+    });
+  }
+
+  function getMissingDependencyNames(task) {
+    if (!task.dependsOn || task.dependsOn.length === 0) return '';
+    return task.dependsOn
+      .map((depId) => TASKS.find((t) => t.id === depId))
+      .filter((dep) => dep && dep.status !== 'completed')
+      .map((dep) => dep.name)
+      .join(', ');
+  }
+
   function assignWorkerToTask(workerId, taskId) {
     const worker = WORKERS.find((w) => w.id === workerId);
     const task = TASKS.find((t) => t.id === taskId);
     if (!worker || !task) return false;
+
+    if (!areDependenciesMet(task)) {
+      performanceStats.wastedActions += 1;
+      showStatus(`Locked! Complete first: ${getMissingDependencyNames(task)}`, '#ff6b6b', 3);
+      return false;
+    }
 
     if (task.status === 'completed') {
       showStatus(`"${task.name}" is already completed.`, '#ff6b6b', 2.5);
@@ -411,6 +434,12 @@
     const def = MATERIAL_DEFS[materialKey];
     const item = inventory[materialKey];
     if (!task || !def || !item) return false;
+
+    if (!areDependenciesMet(task)) {
+      performanceStats.wastedActions += 1;
+      showStatus(`Locked! Complete first: ${getMissingDependencyNames(task)}`, '#ff6b6b', 3);
+      return false;
+    }
 
     if (task.status === 'completed') {
       showStatus(`"${task.name}" is already completed.`, '#ff6b6b', 2.5);
@@ -718,6 +747,7 @@
           requiredWorkers: 1,
           requiredMaterials: { cement: 10, steel: 6 },
           duration: 8,
+          dependsOn: [],
         },
         {
           id: 'brick_wall',
@@ -725,6 +755,7 @@
           requiredWorkers: 2,
           requiredMaterials: { bricks: 22, cement: 8 },
           duration: 10,
+          dependsOn: ['foundation'],
         },
         {
           id: 'steel_frame',
@@ -732,6 +763,7 @@
           requiredWorkers: 2,
           requiredMaterials: { steel: 14, wood: 8 },
           duration: 12,
+          dependsOn: ['foundation'],
         },
         {
           id: 'utilities',
@@ -739,6 +771,7 @@
           requiredWorkers: 1,
           requiredMaterials: { bricks: 16, cement: 6, steel: 6 },
           duration: 9,
+          dependsOn: ['brick_wall'],
         },
         {
           id: 'roof',
@@ -746,6 +779,7 @@
           requiredWorkers: 2,
           requiredMaterials: { wood: 20, cement: 6 },
           duration: 11,
+          dependsOn: ['steel_frame', 'utilities'],
         },
       ],
     },
@@ -793,6 +827,7 @@
         requiredMaterials: { ...t.requiredMaterials },
         allocatedMaterials,
         duration: t.duration,
+        dependsOn: Array.isArray(t.dependsOn) ? [...t.dependsOn] : [],
         elapsed: 0,
         progress: 0,
         status: 'pending',
@@ -1854,6 +1889,7 @@
       const ry = panelY + TASK_PANEL.headerH + i * rowH;
       const isSelected = selectedTaskId === task.id;
       const isCompleted = task.status === 'completed';
+      const isLocked = !isCompleted && !areDependenciesMet(task);
       const isPaused = task.status === 'in_progress' && task.assignedWorkerIds.length < task.requiredWorkers;
 
       if (isCompleted) {
@@ -1863,6 +1899,10 @@
         ctx.strokeStyle = isSelected ? '#ffd43b' : '#2b8a3e';
         ctx.lineWidth = isSelected ? 1.6 : 1.1;
         ctx.stroke();
+      } else if (isLocked) {
+        ctx.fillStyle = 'rgba(134, 142, 150, 0.14)';
+        roundRect(panelX + 4, ry + 1, panelW - 8, rowH - 2, 5);
+        ctx.fill();
       } else if (isSelected) {
         ctx.fillStyle = 'rgba(255, 212, 59, 0.16)';
         roundRect(panelX + 4, ry + 1, panelW - 8, rowH - 2, 5);
@@ -1873,6 +1913,8 @@
       }
       const statusColor = isCompleted
         ? '#51cf66'
+        : isLocked
+        ? '#868e96'
         : isPaused
         ? '#ffd43b'
         : task.status === 'in_progress'
@@ -1882,10 +1924,10 @@
         .map(([k, v]) => `${v}${MATERIAL_DEFS[k].icon}`)
         .join(' ');
 
-      ctx.fillStyle = isCompleted ? '#b2f2bb' : '#f8f9fa';
+      ctx.fillStyle = isCompleted ? '#b2f2bb' : isLocked ? '#868e96' : '#f8f9fa';
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(isCompleted ? `✓ ${task.name}` : task.name, panelX + 10, ry + 8);
+      ctx.fillText(isCompleted ? `✓ ${task.name}` : isLocked ? `🔒 ${task.name}` : task.name, panelX + 10, ry + 8);
 
       ctx.fillStyle = statusColor;
       ctx.font = 'bold 8.5px system-ui, sans-serif';
